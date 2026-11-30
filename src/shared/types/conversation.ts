@@ -43,6 +43,8 @@ export interface Conversation {
   /** What each speaker is feeling right now, keyed by character id, until the user changes it. Only speakers
    * with a mood appear. See shared/utils/mood.ts and ChatSessionManager.moodFor. */
   moods: Record<string, string>;
+  /** Group chats: the member locked to reply every turn, or null for round-robin. Ignored if they left the roster. */
+  lockedSpeakerId: string | null;
   /** Seconds the user spent actively in this chat (paused while idle or the window is hidden). */
   activeSeconds: number;
   createdAt: string;

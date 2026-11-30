@@ -62,3 +62,32 @@
   font-size: 12px;
   background: rgba(128, 128, 128, 0.25);
 }
+
+.chat-roster-chip-lock {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.chat-roster-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.chat-roster-lock:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.chat-roster-lock-on {
+  border-color: var(--color-accent-green, currentColor);
+  box-shadow: 0 0 0 1px var(--color-accent-green, currentColor);
+}

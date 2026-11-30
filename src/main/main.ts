@@ -2085,6 +2085,12 @@ function registerIPCHandlers() {
     return conversationService.setMood(id, speakerId, mood);
   });
 
+  // Group chats: lock one member to answer every turn (null unlocks).
+  ipcMain.handle('conversations:setLockedSpeaker', (_, id: string, characterId: string | null) => {
+    assertNotAutomating(id);
+    return conversationService.setLockedSpeaker(id, characterId);
+  });
+
   ipcMain.handle('conversations:setKeepForever', (_, id: string, keepForever: boolean) =>
     conversationService.setKeepForever(id, keepForever)
   );

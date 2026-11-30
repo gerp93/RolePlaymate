@@ -421,6 +421,7 @@ declare global {
         setSceneNote: (id: string, note: string | null) => Promise<Conversation>;
         /** One speaker's mood, shown to the model on each of their replies until changed. Empty or null clears it. */
         setMood: (id: string, speakerId: string, mood: string | null) => Promise<Conversation>;
+        setLockedSpeaker: (id: string, characterId: string | null) => Promise<Conversation>;
         /** Adds seconds of active time to the chat; resolves to the new total. */
         addActiveSeconds: (id: string, seconds: number) => Promise<number>;
         setImageMode: (
