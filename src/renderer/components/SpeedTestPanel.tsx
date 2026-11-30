@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Character } from '../../shared/types/character';
-import { UserPersona } from '../../shared/types/userPersona';
 import { Scenario } from '../../shared/types/scenario';
 import {
   AutomationExportFormat,
@@ -48,7 +47,6 @@ export default function SpeedTestPanel({ models }: Props) {
   const [searchParams] = useSearchParams();
   const linkedTest = searchParams.get('test');
   const [characters, setCharacters] = useState<Character[]>([]);
-  const [personas, setPersonas] = useState<UserPersona[]>([]);
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [characterId, setCharacterId] = useState('');
   const [personaId, setPersonaId] = useState('');
@@ -77,12 +75,7 @@ export default function SpeedTestPanel({ models }: Props) {
   }, []);
 
   useEffect(() => {
-    void Promise.all([window.electronAPI.characters.getAll(), window.electronAPI.personas.getAll()]).then(
-      ([characterList, personaList]) => {
-        setCharacters(characterList);
-        setPersonas(personaList);
-      }
-    );
+    void window.electronAPI.characters.getAll().then(setCharacters);
     void window.electronAPI.benchmark.getActive().then((active) => {
       setProgress(active);
       if (active) setSelectedId(active.benchmark.id);
@@ -137,16 +130,17 @@ export default function SpeedTestPanel({ models }: Props) {
     () => characters.filter((c) => (hiddenUnlocked || !c.isHidden) && !c.isQuick),
     [characters, hiddenUnlocked]
   );
+  // The side the user plays: any visible character (quick ones included) except the one being tested.
   const visiblePersonas = useMemo(
-    () => personas.filter((p) => hiddenUnlocked || !p.isHidden),
-    [personas, hiddenUnlocked]
+    () => characters.filter((p) => (hiddenUnlocked || !p.isHidden) && p.id !== characterId),
+    [characters, hiddenUnlocked, characterId]
   );
 
   const turnsValid = Number.isInteger(turns) && turns >= MIN_BENCHMARK_TURNS && turns <= MAX_BENCHMARK_TURNS;
   const blocker = !characterId
     ? 'Pick a character.'
     : !personaId
-      ? 'Pick a persona.'
+      ? 'Pick who you play.'
       : chosen.length === 0
         ? 'Tick at least one model.'
         : !turnsValid
@@ -235,7 +229,7 @@ export default function SpeedTestPanel({ models }: Props) {
             </select>
           </div>
           <div className="field" style={{ minWidth: 200 }}>
-            <label>Persona</label>
+            <label>You play</label>
             <select value={personaId} disabled={running} onChange={(e) => setPersonaId(e.target.value)}>
               <option value="">Select…</option>
               {visiblePersonas.map((p) => (

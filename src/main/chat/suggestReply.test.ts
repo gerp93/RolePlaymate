@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cutOffOtherSpeakers, otherSpeakerNames, trimToCompleteSentence } from './suggestReply';
+import { cutOffOtherSpeakers, otherSpeakerNames, PERSONA_DIALOGUE_MAX_CHARS, personaDialogueBlock, trimToCompleteSentence } from './suggestReply';
 
 test('a draft that goes on to write the other speaker is cut at their label', () => {
   const draft =
@@ -47,4 +47,16 @@ test('otherSpeakerNames lists the character and any group speakers, never the pe
 test('trimToCompleteSentence still cuts a capped draft back to its last sentence and closes markup', () => {
   assert.equal(trimToCompleteSentence('*I look up.* "Wait, there is something we should--'), '*I look up.*');
   assert.equal(trimToCompleteSentence('*I look up and see it. Then the lamp'), '*I look up and see it.*');
+});
+
+test("the played character's example dialogue is framed as a voice guide, and long text is cut", () => {
+  assert.deepEqual(personaDialogueBlock('Ash', '   '), []);
+  const block = personaDialogueBlock('Ash', 'Ash: "Fine."');
+  assert.equal(block[0], '[HOW ASH TALKS]');
+  assert.equal(block[1], 'Ash: "Fine."');
+  assert.match(block[3], /do not copy/);
+  const long = Array.from({ length: 200 }, (_, i) => `Ash: line ${i}`).join('\n');
+  const cut = personaDialogueBlock('Ash', long)[1];
+  assert.ok(cut.length <= PERSONA_DIALOGUE_MAX_CHARS);
+  assert.ok(cut.endsWith(`Ash: line ${cut.split('\n').length - 1}`), 'cut at a line break');
 });

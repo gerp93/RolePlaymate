@@ -38,7 +38,7 @@ export default function AssistantTranscript({
       <div className="assistant-transcript assistant-empty">
         <h2>Library assistant</h2>
         <p className="text-muted">
-          Brainstorm characters, personas and scenarios, ask what is already in your library, and have changes drafted
+          Brainstorm characters and scenarios, ask what is already in your library, and have changes drafted
           for you to review. Nothing is saved until you click Apply, and applying adds a new version, so the old text
           is never lost. It all runs on your own Ollama.
         </p>

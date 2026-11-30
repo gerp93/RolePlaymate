@@ -9,16 +9,11 @@ import {
   CreateMemoryInput,
   MemorySource,
 } from '../../shared/types/conversationMemory';
-import {
-  UserPersona,
-  CreateUserPersonaInput,
-  UpdateUserPersonaInput,
-} from '../../shared/types/userPersona';
+import { PlayedCharacter } from '../../shared/types/playedCharacter';
 import { parseTtsVoice } from '../../shared/types/tts';
 import { parseMoods, serializeMoods, withMood } from '../../shared/utils/mood';
 import { transaction } from './schema';
 import { SecurityService } from './securityService';
-import { PersonaFieldVersionService } from './personaFieldVersionService';
 import { deleteTtsAudioFile } from '../ttsAudio';
 
 /** The page reports active time every ~15s; anything far above that is not a real flush. */
@@ -30,13 +25,13 @@ const CONVERSATION_COLUMNS = `
   model,
   character_id as characterId,
   group_id as groupId,
-  user_persona_id as userPersonaId,
+  user_character_id as userCharacterId,
   scenario_id as scenarioId,
   character_image_mode as characterImageMode,
   character_image_id as characterImageId,
   scenario_image_id as scenarioImageId,
-  persona_image_mode as personaImageMode,
-  persona_image_id as personaImageId,
+  persona_image_mode as userImageMode,
+  user_image_id as userImageId,
   keep_forever as keepForever,
   scene_note as sceneNote,
   moods,
@@ -52,13 +47,13 @@ const CONVERSATION_COLUMNS_FROM_C = `
   c.model,
   c.character_id as characterId,
   c.group_id as groupId,
-  c.user_persona_id as userPersonaId,
+  c.user_character_id as userCharacterId,
   c.scenario_id as scenarioId,
   c.character_image_mode as characterImageMode,
   c.character_image_id as characterImageId,
   c.scenario_image_id as scenarioImageId,
-  c.persona_image_mode as personaImageMode,
-  c.persona_image_id as personaImageId,
+  c.persona_image_mode as userImageMode,
+  c.user_image_id as userImageId,
   c.keep_forever as keepForever,
   c.scene_note as sceneNote,
   c.moods as moods,
@@ -104,25 +99,19 @@ const MEMORY_COLUMNS = `
   created_at as createdAt
 `;
 
-// background comes from the active persona_background_versions row, not the (now legacy-only)
-// user_personas.background column -- see PersonaFieldVersionService. Every query selecting
-// these columns must join persona_background_versions the same way (see PERSONA_FROM below).
-const PERSONA_COLUMNS = `
-  up.id as id,
-  up.name as name,
-  up.description as description,
-  pbv.content as background,
-  up.avatar as avatar,
-  up.tts_voice_mode as ttsVoiceMode,
-  up.tts_voice_id as ttsVoiceId,
-  up.message_count as messageCount,
-  up.is_hidden as isHidden,
-  up.created_at as createdAt
-`;
-
-const PERSONA_FROM = `
-  user_personas up
-  LEFT JOIN persona_background_versions pbv ON pbv.persona_id = up.id AND pbv.is_active = 1
+// The character the user plays, with the active text of its two fields. A character always has
+// both fields (characters:create and the persona merge make them), but LEFT JOINs keep a damaged
+// row readable rather than hiding it.
+const PLAYED_CHARACTER_SELECT = `
+  SELECT ch.id as id, ch.name as name, ch.description as description,
+         pv.content as background, dv.content as exampleDialogue,
+         ch.tts_voice_mode as ttsVoiceMode, ch.tts_voice_id as ttsVoiceId,
+         ch.is_hidden as isHidden, ch.is_quick as isQuick
+  FROM characters ch
+  LEFT JOIN character_fields pf ON pf.character_id = ch.id AND pf.field_type = 'personality'
+  LEFT JOIN character_field_versions pv ON pv.field_id = pf.id AND pv.is_active = 1
+  LEFT JOIN character_fields df ON df.character_id = ch.id AND df.field_type = 'dialogue'
+  LEFT JOIN character_field_versions dv ON dv.field_id = df.id AND dv.is_active = 1
 `;
 
 function rowToConversationListItem(row: Record<string, unknown>): ConversationListItem {
@@ -144,13 +133,13 @@ function rowToConversation(row: Record<string, unknown>): Conversation {
     model: row.model as string,
     characterId: (row.characterId as string | null) ?? null,
     groupId: (row.groupId as string | null) ?? null,
-    userPersonaId: (row.userPersonaId as string | null) ?? null,
+    userCharacterId: (row.userCharacterId as string | null) ?? null,
     scenarioId: (row.scenarioId as string | null) ?? null,
     characterImageMode: row.characterImageMode as ImageMode,
     characterImageId: (row.characterImageId as string | null) ?? null,
     scenarioImageId: (row.scenarioImageId as string | null) ?? null,
-    personaImageMode: row.personaImageMode as ImageMode,
-    personaImageId: (row.personaImageId as string | null) ?? null,
+    userImageMode: row.userImageMode as ImageMode,
+    userImageId: (row.userImageId as string | null) ?? null,
     keepForever: !!row.keepForever,
     sceneNote: (row.sceneNote as string | null) ?? null,
     moods: parseMoods(row.moods as string | null),
@@ -221,27 +210,8 @@ const GREETING_ONLY_DRAFT_WHERE = `
 export class ConversationService {
   constructor(
     private db: DatabaseSync,
-    private security: SecurityService,
-    private personaFieldVersions: PersonaFieldVersionService
+    private security: SecurityService
   ) {}
-
-  private rowToPersona(row: Record<string, unknown>): UserPersona {
-    const description = row.description as string | null;
-    const background = row.background as string | null;
-    const ttsVoiceMode = (row.ttsVoiceMode ?? row.tts_voice_mode) as string | null | undefined;
-    const ttsVoiceId = (row.ttsVoiceId ?? row.tts_voice_id) as string | null | undefined;
-    return {
-      id: row.id as string,
-      name: row.name as string,
-      description,
-      background,
-      ttsVoice: parseTtsVoice(ttsVoiceMode ?? null, ttsVoiceId ?? null),
-      avatar: (row.avatar as string | null) ?? null,
-      messageCount: Number(row.messageCount ?? 0),
-      isHidden: !!row.isHidden,
-      createdAt: row.createdAt as string,
-    };
-  }
 
   // --- Conversations -------------------------------------------------------------------
 
@@ -340,7 +310,7 @@ export class ConversationService {
       this.db
         .prepare(
           `INSERT INTO conversations
-             (id, title, model, character_id, group_id, user_persona_id, scenario_id,
+             (id, title, model, character_id, group_id, user_character_id, scenario_id,
               character_image_mode, character_image_id, scenario_image_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
@@ -350,7 +320,7 @@ export class ConversationService {
           input.model,
           input.characterId ?? null,
           input.groupId ?? null,
-          input.userPersonaId ?? null,
+          input.userCharacterId ?? null,
           scenarioId,
           defaultImage.mode,
           defaultImage.characterImageId,
@@ -382,8 +352,8 @@ export class ConversationService {
       characterImageMode?: ImageMode;
       characterImageId?: string | null;
       scenarioImageId?: string | null;
-      personaImageMode?: ImageMode;
-      personaImageId?: string | null;
+      userImageMode?: ImageMode;
+      userImageId?: string | null;
     }
   ): Conversation {
     const existing = this.getConversation(id);
@@ -394,15 +364,15 @@ export class ConversationService {
       .prepare(
         `UPDATE conversations
          SET character_image_mode = ?, character_image_id = ?, scenario_image_id = ?,
-             persona_image_mode = ?, persona_image_id = ?
+             persona_image_mode = ?, user_image_id = ?
          WHERE id = ?`
       )
       .run(
         input.characterImageMode ?? existing.characterImageMode,
         input.characterImageId !== undefined ? input.characterImageId : existing.characterImageId,
         input.scenarioImageId !== undefined ? input.scenarioImageId : existing.scenarioImageId,
-        input.personaImageMode ?? existing.personaImageMode,
-        input.personaImageId !== undefined ? input.personaImageId : existing.personaImageId,
+        input.userImageMode ?? existing.userImageMode,
+        input.userImageId !== undefined ? input.userImageId : existing.userImageId,
         id
       );
     return this.getConversation(id)!;
@@ -445,7 +415,7 @@ export class ConversationService {
       characterId: source.characterId ?? undefined,
       groupId: source.groupId ?? undefined,
       model: source.model,
-      userPersonaId: source.userPersonaId ?? undefined,
+      userCharacterId: source.userCharacterId ?? undefined,
       scenarioId: source.scenarioId ?? undefined,
       greeting,
       greetingSpeakerId,
@@ -455,8 +425,8 @@ export class ConversationService {
       characterImageMode: source.characterImageMode,
       characterImageId: source.characterImageId,
       scenarioImageId: source.scenarioImageId,
-      personaImageMode: source.personaImageMode,
-      personaImageId: source.personaImageId,
+      userImageMode: source.userImageMode,
+      userImageId: source.userImageId,
     });
   }
 
@@ -486,9 +456,9 @@ export class ConversationService {
       this.db
         .prepare(
           `INSERT INTO conversations
-             (id, title, model, character_id, group_id, user_persona_id, scenario_id,
+             (id, title, model, character_id, group_id, user_character_id, scenario_id,
               character_image_mode, character_image_id, scenario_image_id,
-              persona_image_mode, persona_image_id, keep_forever, scene_note, moods, locked_speaker_id, created_at, updated_at)
+              persona_image_mode, user_image_id, keep_forever, scene_note, moods, locked_speaker_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
@@ -497,13 +467,13 @@ export class ConversationService {
           source.model,
           source.characterId,
           source.groupId,
-          source.userPersonaId,
+          source.userCharacterId,
           source.scenarioId,
           source.characterImageMode,
           source.characterImageId,
           source.scenarioImageId,
-          source.personaImageMode,
-          source.personaImageId,
+          source.userImageMode,
+          source.userImageId,
           0,
           // The scene note is where the story is *now*, which is only right for a branch that
           // keeps the whole transcript; one cut earlier starts without it rather than with a
@@ -645,25 +615,25 @@ export class ConversationService {
     this.db.prepare(`UPDATE conversations SET model = ? WHERE id = ?`).run(model, id);
   }
 
-  /** Lets the user-side persona change mid-conversation (one person stepping away, another
+  /** Lets the character the user plays change mid-conversation (one person stepping away, another
    * taking their place) without disturbing history -- past messages and memories already hold
    * literal text, not a {{user}} placeholder, so nothing about them changes; only the next
-   * turn's freshly-built system prompt picks up the new persona. Resets the persona image
-   * selection since a static pick belonged to whoever was previously selected here. */
-  setConversationPersona(id: string, userPersonaId: string | null): Conversation {
+   * turn's freshly-built system prompt picks up the new character. Resets the played character's
+   * image pick since a static pick belonged to whoever was previously selected here. */
+  setConversationUserCharacter(id: string, userCharacterId: string | null): Conversation {
     const existing = this.getConversation(id);
     if (!existing) {
       throw new Error(`Conversation with id ${id} not found`);
     }
     this.db
       .prepare(
-        `UPDATE conversations SET user_persona_id = ?, persona_image_mode = 'carousel', persona_image_id = NULL WHERE id = ?`
+        `UPDATE conversations SET user_character_id = ?, persona_image_mode = 'carousel', user_image_id = NULL WHERE id = ?`
       )
-      .run(userPersonaId, id);
+      .run(userCharacterId, id);
     return this.getConversation(id)!;
   }
 
-  /** Same idea as setConversationPersona, for the character-side scenario. Unlike persona's
+  /** Same idea as setConversationUserCharacter, for the character-side scenario. Unlike persona's
    * reset-to-carousel, this seeds the character-side image pick from the new scenario's own
    * cover image when it has one (see resolveDefaultImageForScenario) -- a scenario's image is
    * meant to become the default shown once that scenario is selected, not just clear whatever
@@ -745,7 +715,7 @@ export class ConversationService {
              c.id,
              c.created_at as createdAt,
              c.character_id as characterId,
-             c.user_persona_id as userPersonaId,
+             c.user_character_id as userCharacterId,
              c.scenario_id as scenarioId,
              (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS messageCount,
              (SELECT MIN(m.created_at) FROM messages m WHERE m.conversation_id = c.id) AS firstMessageAt,
@@ -758,7 +728,7 @@ export class ConversationService {
         id: string;
         createdAt: string;
         characterId: string | null;
-        userPersonaId: string | null;
+        userCharacterId: string | null;
         scenarioId: string | null;
         messageCount: number;
         firstMessageAt: string | null;
@@ -768,7 +738,7 @@ export class ConversationService {
       id: row.id,
       createdAt: row.createdAt,
       characterId: row.characterId ?? null,
-      userPersonaId: row.userPersonaId ?? null,
+      userCharacterId: row.userCharacterId ?? null,
       scenarioId: row.scenarioId ?? null,
       lorebookIds: [],
       messageCount: Number(row.messageCount ?? 0),
@@ -945,27 +915,28 @@ export class ConversationService {
         .prepare(`UPDATE conversations SET updated_at = ? WHERE id = ?`)
         .run(now, input.conversationId);
 
-      // Durable per-character/persona counters (characters.message_count,
-      // user_personas.message_count) -- bumped here, the one place every real message (user
-      // or assistant, from a fresh send or a continue) gets inserted, so redo/edit paths that
-      // only touch message_variants never double-count. Never decremented, so deleting this
-      // message or its conversation later doesn't erase the tally.
+      // Durable per-character counters (characters.message_count) -- bumped here, the one place
+      // every real message (user or assistant, from a fresh send or a continue) gets inserted, so
+      // redo/edit paths that only touch message_variants never double-count. Never decremented,
+      // so deleting this message or its conversation later doesn't erase the tally.
       const owner = this.db
-        .prepare(`SELECT character_id as characterId, user_persona_id as userPersonaId FROM conversations WHERE id = ?`)
-        .get(input.conversationId) as unknown as { characterId: string | null; userPersonaId: string | null };
+        .prepare(`SELECT character_id as characterId, user_character_id as userCharacterId FROM conversations WHERE id = ?`)
+        .get(input.conversationId) as unknown as { characterId: string | null; userCharacterId: string | null };
       // A line with a recorded speaker credits that speaker -- a group conversation has no owning
       // character, and a guest in a one-character conversation isn't its owner. Otherwise it
-      // credits the owner, and nobody for a group's user lines (only the persona's counter moves).
+      // credits the owner, and nobody for a group's user lines. The character the user plays is
+      // credited for every message in the conversation (what a persona's counter used to count),
+      // once: never twice when it is also the line's credited character.
       const countedCharacterId = speakerCharacterId ?? owner.characterId;
       if (countedCharacterId) {
         this.db
           .prepare(`UPDATE characters SET message_count = message_count + 1 WHERE id = ?`)
           .run(countedCharacterId);
       }
-      if (owner.userPersonaId) {
+      if (owner.userCharacterId && owner.userCharacterId !== countedCharacterId) {
         this.db
-          .prepare(`UPDATE user_personas SET message_count = message_count + 1 WHERE id = ?`)
-          .run(owner.userPersonaId);
+          .prepare(`UPDATE characters SET message_count = message_count + 1 WHERE id = ?`)
+          .run(owner.userCharacterId);
       }
 
       return this.db
@@ -1291,111 +1262,22 @@ export class ConversationService {
     this.db.prepare(`DELETE FROM conversation_memories WHERE conversation_id = ?`).run(conversationId);
   }
 
-  // --- Personas ------------------------------------------------------------------------
+  // --- The played character ----------------------------------------------------------
 
-  listPersonas(): UserPersona[] {
-    return this.db
-      .prepare(`SELECT ${PERSONA_COLUMNS} FROM ${PERSONA_FROM} ORDER BY up.name`)
-      .all()
-      .map((r) => this.rowToPersona(r));
-  }
-
-  getPersona(id: string): UserPersona | null {
-    const row = this.db.prepare(`SELECT ${PERSONA_COLUMNS} FROM ${PERSONA_FROM} WHERE up.id = ?`).get(id);
-    return row ? this.rowToPersona(row) : null;
-  }
-
-  /** `background` is not written to the `user_personas` column (unused going forward, see
-   * PERSONA_COLUMNS) -- it seeds the persona's first background version instead, same
-   * transaction, matching how a character's fields get their own version 1 at creation. */
-  createPersona(input: CreateUserPersonaInput): UserPersona {
-    const id = uuidv4();
-    return transaction(this.db, () => {
-      this.db
-        .prepare(
-          `INSERT INTO user_personas (id, name, description, avatar, created_at)
-           VALUES (?, ?, ?, ?, ?)`
-        )
-        .run(id, input.name, input.description ?? null, input.avatar ?? null, new Date().toISOString());
-      this.personaFieldVersions.createVersion(id, input.background ?? '');
-      return this.getPersona(id)!;
-    });
-  }
-
-  /** Clones a persona's name (suffixed), description and background. Gallery images are the
-   * caller's responsibility (see characters:clone in main.ts for why -- file writes aren't
-   * transactional, so copying image files happens outside any DB transaction, in a loop over
-   * personaImageService after this returns). */
-  clonePersona(id: string): UserPersona {
-    const source = this.getPersona(id);
-    if (!source) throw new Error(`UserPersona with id ${id} not found`);
-
-    const cloned = this.createPersona({
-      name: `${source.name} (Copy)`,
-      description: source.description ?? undefined,
-      background: source.background ?? undefined,
-    });
-    if (source.ttsVoice) {
-      return this.updatePersona(cloned.id, { ttsVoice: source.ttsVoice });
-    }
-    return cloned;
-  }
-
-  /** `background` can no longer be set here -- only through personaFieldVersions:* (create a
-   * new version, same as a character field). */
-  updatePersona(id: string, input: UpdateUserPersonaInput): UserPersona {
-    const existing = this.getPersona(id);
-    if (!existing) {
-      throw new Error(`UserPersona with id ${id} not found`);
-    }
-    const name = input.name ?? existing.name;
-    const description = input.description ?? existing.description;
-    const ttsVoice =
-      Object.prototype.hasOwnProperty.call(input, 'ttsVoice') ? (input.ttsVoice ?? null) : existing.ttsVoice;
-    this.db
-      .prepare(
-        `UPDATE user_personas SET name = ?, description = ?, avatar = ?, tts_voice_mode = ?, tts_voice_id = ? WHERE id = ?`
-      )
-      .run(
-        name,
-        description,
-        input.avatar ?? existing.avatar,
-        ttsVoice?.mode ?? null,
-        ttsVoice?.id ?? null,
-        id
-      );
-    return this.getPersona(id)!;
-  }
-
-  /** Same shape as CharacterService.setHidden: a privacy-screen flag flip that still requires
-   * the PIN to have been entered. */
-  setPersonaHidden(id: string, hidden: boolean): UserPersona {
-    const existing = this.getPersona(id);
-    if (!existing) {
-      throw new Error(`UserPersona with id ${id} not found`);
-    }
-    if (!this.security.isUnlocked()) {
-      throw new Error('Unlock with the PIN before hiding or unhiding an item');
-    }
-
-    this.db.prepare(`UPDATE user_personas SET is_hidden = ? WHERE id = ?`).run(hidden ? 1 : 0, id);
-    return this.getPersona(id)!;
-  }
-
-  /** Conversations that used this persona keep their transcript; their `user_persona_id`
-   * becomes NULL via the schema's ON DELETE SET NULL. */
-  deletePersona(id: string): void {
-    this.db.prepare(`DELETE FROM user_personas WHERE id = ?`).run(id);
-  }
-
-  /** Same as CharacterService.clearCloneVoice -- a deleted Chatterbox clip should not linger
-   * as a persona assignment. */
-  clearPersonaCloneVoice(filename: string): void {
-    this.db
-      .prepare(
-        `UPDATE user_personas SET tts_voice_mode = NULL, tts_voice_id = NULL
-         WHERE tts_voice_mode = 'clone' AND tts_voice_id = ?`
-      )
-      .run(filename);
+  /** The character the user plays in a conversation ("persona" in the prompt), with the active
+   * text of its Personality & background and Example dialogue fields. Null when it is gone. */
+  getPlayedCharacter(id: string): PlayedCharacter | null {
+    const row = this.db.prepare(`${PLAYED_CHARACTER_SELECT} WHERE ch.id = ?`).get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      id: row.id as string,
+      name: row.name as string,
+      description: (row.description as string | null) ?? null,
+      background: (row.background as string | null) ?? null,
+      exampleDialogue: (row.exampleDialogue as string | null) ?? null,
+      ttsVoice: parseTtsVoice((row.ttsVoiceMode as string | null) ?? null, (row.ttsVoiceId as string | null) ?? null),
+      isHidden: !!row.isHidden,
+      isQuick: !!row.isQuick,
+    };
   }
 }

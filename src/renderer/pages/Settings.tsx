@@ -585,7 +585,7 @@ export default function Settings() {
       <div className="card">
         <h2 style={{ fontSize: 15, marginTop: 0 }}>Hidden Items PIN</h2>
         <p className="text-muted" style={{ marginTop: -8, fontSize: 13 }}>
-          Hidden characters, personas, world books, and scenarios (and conversations that use them)
+          Hidden characters, groups, world books, and scenarios (and conversations that use them)
           stay out of every list until you unlock them with this PIN from the topbar. 4-20 characters.
         </p>
         <p className="text-muted" style={{ fontSize: 13, marginBottom: 12 }}>
@@ -708,13 +708,13 @@ export default function Settings() {
       <div className="card">
         <h2 style={{ fontSize: 15, marginTop: 0 }}>Data Retention</h2>
         <p className="text-muted" style={{ marginTop: -8, fontSize: 13 }}>
-          Delete old chats (and their spoken audio) to free disk space. Characters, personas,
+          Delete old chats (and their spoken audio) to free disk space. Characters, groups,
           scenarios, and lore are never removed. With no rules, chats are kept forever. A chat
           matching any rule is deleted when you click Clean up now. Rules with automatic cleanup
           enabled also run when you open the app and at local midnight while it is running. Saving
           a rule does not delete anything. Each rule has a library items filter. Leave it empty to
           delete every chat that matches the age and message filters. Add library items to limit the
-          rule: Any of these matches a chat that involves any selected character, persona, or world
+          rule: Any of these matches a chat that involves any selected character (played by the AI or by you), or world
           book; Every type requires at least one of each type you add. When you add a character,
           pick a scenario or all scenarios. Message count includes the opening greeting. Mark a
           conversation &quot;Keep&quot; in Chat Settings to exempt it.
@@ -974,7 +974,7 @@ export default function Settings() {
             <section className="settings-subsection">
               <h3 className="settings-subsection-title">Voices</h3>
               <p className="text-muted settings-subsection-lead">
-                Narrator is the fallback when a character or persona has no voice of its own.
+                Narrator is the fallback when a character has no voice of its own.
                 Custom voices are WAV or MP3 clips you import (not MP4). Chatterbox voices ship
                 with the server.
               </p>
@@ -987,9 +987,9 @@ export default function Settings() {
                 reloadToken={voiceListKey}
                 description={
                   <p className="text-muted" style={{ fontSize: 12, marginTop: 4, marginBottom: 0 }}>
-                    Used whenever the current character or persona has no spoken voice of its own,
+                    Used whenever the speaking character has no spoken voice of its own,
                     or when Chat Settings → Who reads is set to Narrator or Split italics (*action*
-                    goes to this voice). A character or persona voice still wins for their own
+                    goes to this voice). A character's own voice still wins for their own
                     &quot;all&quot; setting when one is set.
                   </p>
                 }

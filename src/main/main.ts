@@ -69,8 +69,6 @@ import { CharacterService } from './database/characterService';
 import { CharacterFieldService } from './database/characterFieldService';
 import { FieldVersionService } from './database/fieldVersionService';
 import { CharacterImageService } from './database/characterImageService';
-import { PersonaImageService } from './database/personaImageService';
-import { PersonaFieldVersionService } from './database/personaFieldVersionService';
 import { ScenarioService } from './database/scenarioService';
 import { GroupService } from './database/groupService';
 import { ScenarioImageService } from './database/scenarioImageService';
@@ -90,6 +88,8 @@ import {
 } from './chatRetention';
 import { PromptBuilder } from './chat/promptBuilder';
 import { estimateTokens } from './chat/loreMatcher';
+import { mergePersonasIntoCharacters } from './database/characterMerge';
+import { computeCharacterLevel, CharacterLevel } from '../shared/characterLevel';
 import { PromptSettingsService, ResettableField } from './database/promptSettingsService';
 import { PromptFieldVersionService } from './database/promptFieldVersionService';
 import { DEFAULT_STOP_PHRASES } from './chat/promptTemplates';
@@ -151,7 +151,6 @@ import { Conversation, CreateConversationInput } from '../shared/types/conversat
 import { CreateScenarioInput, UpdateScenarioInput } from '../shared/types/scenario';
 import { CreateGroupInput, UpdateGroupInput } from '../shared/types/group';
 import { ImageCropLocation, SetImageCropInput } from '../shared/types/imageCrop';
-import { CreateUserPersonaInput, UpdateUserPersonaInput } from '../shared/types/userPersona';
 import {
   ChatSendRequest,
   ChatRegenerateRequest,
@@ -171,8 +170,6 @@ import {
   guardCharacterUpdate,
   guardScenarioCreate,
   guardScenarioUpdate,
-  guardPersonaCreate,
-  guardPersonaUpdate,
   guardLorebookCreate,
   guardLorebookUpdate,
   guardLoreEntryCreate,
@@ -442,8 +439,6 @@ let characterService: CharacterService;
 let fieldService: CharacterFieldService;
 let fieldVersionService: FieldVersionService;
 let characterImageService: CharacterImageService;
-let personaImageService: PersonaImageService;
-let personaFieldVersionService: PersonaFieldVersionService;
 let scenarioService: ScenarioService;
 let groupService: GroupService;
 let scenarioImageService: ScenarioImageService;
@@ -919,6 +914,24 @@ app.whenReady().then(async () => {
 
   db = openDatabaseWithRecovery(unlockPassword);
   unlockPassword = undefined;
+  // Personas became characters (one type). Runs once, before any service reads either table:
+  // a verified backup file, then one transaction that also writes its marker. If it fails the
+  // transaction has rolled back, nothing is half-merged, and the startup dialog quits the app
+  // rather than running on a database whose personas no longer show anywhere.
+  try {
+    const merge = mergePersonasIntoCharacters(db, getEffectiveDbPath());
+    if (merge.ran) {
+      console.log(
+        `[startup] merged ${merge.personasMerged} persona(s) into characters` +
+          (merge.backupPath ? `; backup at ${merge.backupPath}` : '')
+      );
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Could not convert personas into characters. The database was not changed. ${message}`
+    );
+  }
   initFileEncryption(db, isDatabaseEncrypted(getEffectiveDbPath()));
   const imageMigration = migrateImagePathsToCanonicalDir(db);
   migrateTtsPathsToCanonicalDir(db);
@@ -942,13 +955,11 @@ app.whenReady().then(async () => {
   characterService = new CharacterService(db, securityService);
   fieldService = new CharacterFieldService(db);
   characterImageService = new CharacterImageService(db);
-  personaImageService = new PersonaImageService(db);
-  personaFieldVersionService = new PersonaFieldVersionService(db);
   scenarioService = new ScenarioService(db, securityService);
   groupService = new GroupService(db, securityService);
   scenarioImageService = new ScenarioImageService(db);
   imageCropService = new ImageCropService(db);
-  conversationService = new ConversationService(db, securityService, personaFieldVersionService);
+  conversationService = new ConversationService(db, securityService);
   promptSettingsService = new PromptSettingsService(db);
   promptFieldVersionService = new PromptFieldVersionService(db);
   promptBuilder = new PromptBuilder(
@@ -1000,7 +1011,6 @@ app.whenReady().then(async () => {
     fields: fieldService,
     fieldVersions: fieldVersionService,
     conversations: conversationService,
-    personaVersions: personaFieldVersionService,
     scenarios: scenarioService,
     groups: groupService,
     lorebooks: lorebookService,
@@ -1169,6 +1179,50 @@ function registerIPCHandlers() {
     for (const character of characterService.getAllCharacters()) {
       if (character.isHidden && !securityService.isUnlocked()) continue;
       result[character.id] = characterTokenRange(character.id);
+    }
+    return result;
+  });
+
+  // How fully written a character is (Sketch / Side / Main), from its current text: description,
+  // active personality & background and example dialogue, its best visible scenario (content plus
+  // greeting) and the enabled entries of its own personal lorebook. The rules are in
+  // shared/characterLevel.ts; this only gathers the text.
+  const characterLevelOf = (characterId: string): CharacterLevel | null => {
+    const character = characterService.getCharacterById(characterId);
+    if (!character) return null;
+    const unlocked = securityService.isUnlocked();
+    const activeText = (type: 'personality' | 'dialogue') => {
+      const field = fieldService.getFieldsByCharacter(characterId).find((f) => f.fieldType === type);
+      return field ? (fieldVersionService.getVersionsByField(field.id).find((v) => v.isActive)?.content ?? '') : '';
+    };
+    const scenarios = scenarioService
+      .getScenariosByCharacter(characterId)
+      .filter((s) => !s.isHidden || unlocked)
+      .map((s) => `${scenarioService.getActiveContent(s.id)}\n${scenarioService.getActiveGreeting(s.id)}`);
+    const lore = lorebookService
+      .getPersonalEntriesForCharacter(characterId)
+      .filter((e) => !e.book.isHidden || unlocked)
+      .map((e) => e.content);
+    return computeCharacterLevel({
+      description: character.description,
+      personality: activeText('personality'),
+      dialogue: activeText('dialogue'),
+      scenarios,
+      lore,
+    });
+  };
+  ipcMain.handle('characters:getLevel', (_, characterId: string) => {
+    const character = characterService.getCharacterById(characterId);
+    if (!character || (character.isHidden && !securityService.isUnlocked())) return null;
+    return characterLevelOf(characterId);
+  });
+  // Every character at once for the Characters list; hidden ones are skipped while locked.
+  ipcMain.handle('characters:getLevels', () => {
+    const result: Record<string, CharacterLevel> = {};
+    for (const character of characterService.getAllCharacters()) {
+      if (character.isHidden && !securityService.isUnlocked()) continue;
+      const level = characterLevelOf(character.id);
+      if (level) result[character.id] = level;
     }
     return result;
   });
@@ -1374,27 +1428,6 @@ function registerIPCHandlers() {
   });
   ipcMain.handle('characterImages:setCover', (_, id: string) => {
     characterImageService.setCoverImage(id);
-    return { success: true };
-  });
-
-  // Persona image (gallery) handlers -- mirrors the character image handlers exactly.
-  ipcMain.handle('personaImages:getByPersona', (_, personaId: string) =>
-    personaImageService.getImagesByPersona(personaId)
-  );
-  ipcMain.handle('personaImages:getAllGroupedByPersona', () => personaImageService.getAllGroupedByPersona());
-  ipcMain.handle('personaImages:add', async (_, personaId: string) => {
-    const paths = await chooseCharacterImages(mainWindow);
-    return paths.map((path) => personaImageService.addImage(personaId, path));
-  });
-  ipcMain.handle('personaImages:remove', (_, id: string) => {
-    const existing = personaImageService.getImageById(id);
-    personaImageService.removeImage(id);
-    imageCropService.deleteCropsForImage(id);
-    if (existing) deleteCharacterImage(existing.path);
-    return { success: true };
-  });
-  ipcMain.handle('personaImages:setCover', (_, id: string) => {
-    personaImageService.setCoverImage(id);
     return { success: true };
   });
 
@@ -1769,7 +1802,6 @@ function registerIPCHandlers() {
       await chatterboxClient.deleteReference(filename);
       removeCloneVoiceName(filename);
       characterService.clearCloneVoice(filename);
-      conversationService.clearPersonaCloneVoice(filename);
       const narrator = getNarratorVoice();
       const narratorCleared = narrator?.mode === 'clone' && narrator.id === filename;
       if (narratorCleared) setNarratorVoice(null);
@@ -1928,7 +1960,7 @@ function registerIPCHandlers() {
       characterId: string,
       options?: { personaId?: string; scenarioId?: string; directions?: string; memories?: string[] }
     ) => {
-      const persona = options?.personaId ? conversationService.getPersona(options.personaId) : null;
+      const persona = options?.personaId ? conversationService.getPlayedCharacter(options.personaId) : null;
       const scenarioContent = options?.scenarioId ? scenarioService.getActiveContent(options.scenarioId) : null;
       const scenarioGreeting = options?.scenarioId ? scenarioService.getActiveGreeting(options.scenarioId) : null;
       return promptBuilder.buildSystemPrompt(characterId, {
@@ -1942,94 +1974,6 @@ function registerIPCHandlers() {
     }
   );
 
-  ipcMain.handle('personas:getAll', () => conversationService.listPersonas());
-
-  // Same chars/4 heuristic as characters:getTokenEstimate, but a single number rather than a
-  // range: a persona doesn't own scenarios, so its only static contribution to a prompt is its
-  // own [PERSONA] block (name + background), which doesn't vary by anything else selected.
-  const personaTokens = (persona: { name: string; background: string | null }) => {
-    const text = promptBuilder.buildPersonaContextText(persona.name, persona.background ?? '');
-    return text ? estimateTokens(text) : 0;
-  };
-  ipcMain.handle('personas:getTokenEstimate', (_, personaId: string) => {
-    const persona = conversationService.getPersona(personaId);
-    if (!persona) throw new Error(`Persona with id ${personaId} not found`);
-    return { tokens: personaTokens(persona) };
-  });
-  ipcMain.handle('personas:getAllTokenEstimates', () => {
-    const result: Record<string, number> = {};
-    for (const persona of conversationService.listPersonas()) {
-      if (persona.isHidden && !securityService.isUnlocked()) continue;
-      result[persona.id] = personaTokens(persona);
-    }
-    return result;
-  });
-  ipcMain.handle('personas:create', (_, input: CreateUserPersonaInput) => {
-    guardPersonaCreate(input);
-    return conversationService.createPersona(input);
-  });
-  ipcMain.handle('personas:update', (_, id: string, input: UpdateUserPersonaInput) => {
-    guardPersonaUpdate(input);
-    return conversationService.updatePersona(id, input);
-  });
-
-  ipcMain.handle('personas:setHidden', (_, id: string, hidden: boolean) =>
-    conversationService.setPersonaHidden(id, hidden)
-  );
-  ipcMain.handle('personas:delete', (_, id: string) => {
-    const images = personaImageService.getImagesByPersona(id);
-    conversationService.deletePersona(id);
-    imageCropService.deleteCropsForImages(images.map((image) => image.id));
-    return { success: true };
-  });
-
-  // Background version history -- mirrors fieldVersions:* above, keyed directly by persona
-  // instead of an opaque per-character field id (a persona has exactly one versionable field).
-  ipcMain.handle('personaFieldVersions:getByPersona', (_, personaId: string) =>
-    personaFieldVersionService.getVersionsByPersona(personaId)
-  );
-  ipcMain.handle('personaFieldVersions:getById', (_, id: string) => personaFieldVersionService.getVersionById(id));
-  ipcMain.handle('personaFieldVersions:duplicate', (_, versionId: string) =>
-    personaFieldVersionService.duplicateVersion(versionId)
-  );
-  ipcMain.handle('personaFieldVersions:updateContent', (_, id: string, content: string) => {
-    guardProseContent(content, 'Background');
-    return personaFieldVersionService.updateVersionContent(id, content);
-  });
-  ipcMain.handle('personaFieldVersions:delete', (_, id: string) => {
-    personaFieldVersionService.deleteVersion(id);
-    return { success: true };
-  });
-
-  // Clones a persona's name (suffixed), description and background into a brand-new,
-  // independent persona, then clones every gallery image the same way characters:clone does
-  // (file writes aren't transactional, so this loop runs outside conversationService.clonePersona's
-  // own DB write).
-  ipcMain.handle('personas:clone', (_, id: string) => {
-    const source = conversationService.getPersona(id);
-    if (!source) throw new Error(`UserPersona with id ${id} not found`);
-
-    const clonedImagePaths = personaImageService
-      .getImagesByPersona(source.id)
-      .map((image) => cloneCharacterImage(image.path))
-      .filter((clonedPath): clonedPath is string => clonedPath !== null);
-
-    const cloned = conversationService.clonePersona(id);
-    for (const clonedPath of clonedImagePaths) {
-      personaImageService.addImage(cloned.id, clonedPath);
-    }
-    return cloned;
-  });
-
-  // Conversation handlers
-  ipcMain.handle('conversations:getAll', () => conversationService.listConversations());
-  ipcMain.handle('conversations:getById', (_, id: string) => conversationService.getConversation(id));
-  ipcMain.handle('conversations:getMessages', (_, id: string) => conversationService.getMessages(id));
-
-  // Seeds the character's active greeting as the opening assistant message, so it lands in
-  // the transcript and in the model's context rather than being a render-time flourish.
-  ipcMain.handle('conversations:create', (_, input: CreateConversationInput) => createConversationWithGreeting(input));
-
   // "Duplicate as new chat": same character/persona/scenario/model/image picks, no transcript --
   // resolves a fresh greeting exactly like conversations:create above, since this is a brand new
   // conversation, just pre-filled from an existing one instead of the picker's defaults.
@@ -2038,7 +1982,7 @@ function registerIPCHandlers() {
     if (!source?.characterId && !source?.groupId) {
       throw new Error('Cannot duplicate a conversation with no character or group');
     }
-    const persona = source.userPersonaId ? conversationService.getPersona(source.userPersonaId) : null;
+    const persona = source.userCharacterId ? conversationService.getPlayedCharacter(source.userCharacterId) : null;
     const scenarioGreeting = source.scenarioId ? scenarioService.getActiveGreeting(source.scenarioId) : null;
     const greetingSpeakerId = source.groupId ? resolveGroupGreetingSpeaker(source.groupId) : undefined;
     const built = promptBuilder.buildSystemPrompt((source.characterId ?? greetingSpeakerId)!, {
@@ -2061,9 +2005,11 @@ function registerIPCHandlers() {
     return conversationService.renameConversation(id, title);
   });
 
-  ipcMain.handle('conversations:setPersona', (_, id: string, userPersonaId: string | null) =>
-    conversationService.setConversationPersona(id, userPersonaId)
-  );
+  ipcMain.handle('conversations:setUserCharacter', (_, id: string, userCharacterId: string | null) => {
+    const conversation = conversationService.getConversation(id);
+    assertPlayedCharacterDistinct(userCharacterId, conversation?.characterId ?? null, conversation?.groupId ?? null);
+    return conversationService.setConversationUserCharacter(id, userCharacterId);
+  });
 
   ipcMain.handle('conversations:setScenario', (_, id: string, scenarioId: string | null) => {
     const conversation = conversationService.getConversation(id);
@@ -2109,8 +2055,8 @@ function registerIPCHandlers() {
         characterImageMode?: 'carousel' | 'static';
         characterImageId?: string | null;
         scenarioImageId?: string | null;
-        personaImageMode?: 'carousel' | 'static';
-        personaImageId?: string | null;
+        userImageMode?: 'carousel' | 'static';
+        userImageId?: string | null;
       }
     ) => conversationService.setImageMode(id, input)
   );
@@ -2511,13 +2457,6 @@ function registerLorebookHandlers() {
     return lorebookService.getOrCreatePersonalBook(characterId, character.name);
   });
 
-  // Same, for a persona's own private history.
-  ipcMain.handle('lorebooks:getPersonalBookForPersona', (_, personaId: string) => {
-    const persona = conversationService.getPersona(personaId);
-    if (!persona) throw new Error(`UserPersona with id ${personaId} not found`);
-    return lorebookService.getOrCreatePersonalBookForPersona(personaId, persona.name);
-  });
-
   ipcMain.handle('lorebooks:getForCharacter', (_, characterId: string) =>
     lorebookService.getBooksForCharacter(characterId)
   );
@@ -2527,19 +2466,6 @@ function registerLorebookHandlers() {
   });
   ipcMain.handle('lorebooks:detach', (_, characterId: string, lorebookId: string) => {
     lorebookService.detachBook(characterId, lorebookId);
-    return { success: true };
-  });
-
-  // Same, for a persona's own attached world books.
-  ipcMain.handle('lorebooks:getForPersona', (_, personaId: string) =>
-    lorebookService.getBooksForPersona(personaId)
-  );
-  ipcMain.handle('lorebooks:attachToPersona', (_, personaId: string, lorebookId: string) => {
-    lorebookService.attachBookForPersona(personaId, lorebookId);
-    return { success: true };
-  });
-  ipcMain.handle('lorebooks:detachFromPersona', (_, personaId: string, lorebookId: string) => {
-    lorebookService.detachBookForPersona(personaId, lorebookId);
     return { success: true };
   });
 
@@ -2673,8 +2599,8 @@ function assertHiddenContentAccessible(
       throw new Error('A character in this group is hidden -- unlock with the PIN before chatting in it.');
     }
   }
-  if (personaId && conversationService.getPersona(personaId)?.isHidden) {
-    throw new Error('This persona is hidden -- unlock with the PIN before using it.');
+  if (personaId && conversationService.getPlayedCharacter(personaId)?.isHidden) {
+    throw new Error('The character you play is hidden -- unlock with the PIN before using it.');
   }
   if (scenarioId && scenarioService.getScenario(scenarioId)?.isHidden) {
     throw new Error('This scenario is hidden -- unlock with the PIN before using it.');
@@ -2704,13 +2630,35 @@ function assertScenarioOwnedBy(
 }
 
 /** Creates a conversation with its opening greeting resolved the way the chat's start screen does. */
+/** The character the user plays is never also one the AI voices in the same chat: not the chat's own
+ * character, not a member of its group. The pickers already leave it out; this is the backstop. */
+/** The character the user plays on this turn, refusing a turn whose speaker is that same character
+ * (a "Respond as" pick or group speaker can never be the one the user plays). */
+function playedCharacterFor(personaId: string | undefined, speakerId: string | undefined) {
+  if (!personaId) return null;
+  if (speakerId && personaId === speakerId) {
+    throw new Error('The AI cannot speak as the character you play. Pick someone else to reply.');
+  }
+  return conversationService.getPlayedCharacter(personaId);
+}
+
+function assertPlayedCharacterDistinct(userCharacterId: string | null, characterId: string | null, groupId: string | null): void {
+  if (!userCharacterId) return;
+  if (characterId && userCharacterId === characterId) {
+    throw new Error('You cannot play the same character the AI plays in this chat. Pick someone else to play.');
+  }
+  if (groupId && groupService.getGroupById(groupId)?.members.some((m) => m.characterId === userCharacterId)) {
+    throw new Error('You cannot play a character who is in this group. Pick someone else to play.');
+  }
+}
+
 function createConversationWithGreeting(input: CreateConversationInput): Conversation {
   // Resolve the persona first: the greeting contains {{user}}, so building it without the
   // persona would greet "User" by name in a conversation that has one selected. The greeting
   // itself now comes from the selected scenario (if any) rather than the character -- no
   // scenario selected means no greeting, same as no scenario means no [SCENARIO] section.
-  const persona = input.userPersonaId
-    ? conversationService.getPersona(input.userPersonaId)
+  const persona = input.userCharacterId
+    ? conversationService.getPlayedCharacter(input.userCharacterId)
     : null;
   const scenarioGreeting = input.scenarioId ? scenarioService.getActiveGreeting(input.scenarioId) : null;
 
@@ -2725,6 +2673,7 @@ function createConversationWithGreeting(input: CreateConversationInput): Convers
   if (input.characterId && characterService.getCharacterById(input.characterId)?.isQuick) {
     throw new Error('A quick character cannot start a chat. Promote it to the main Characters list first.');
   }
+  assertPlayedCharacterDistinct(input.userCharacterId ?? null, input.characterId ?? null, input.groupId ?? null);
 
   const built = promptBuilder.buildSystemPrompt(characterId, {
     personaName: persona?.name ?? null,
@@ -2915,7 +2864,7 @@ function registerChatHandlers() {
       if (!sender.isDestroyed()) sender.send('chat:stream', payload);
     };
 
-    const persona = request.personaId ? conversationService.getPersona(request.personaId) : null;
+    const persona = playedCharacterFor(request.personaId, request.characterId);
 
     // Deliberately not awaited: the handler returns the streamId straight away so the
     // renderer can subscribe before tokens start arriving.
@@ -2968,7 +2917,7 @@ function registerChatHandlers() {
         const conversation = conversationService.getConversation(request.conversationId);
         assertHiddenContentAccessible(
           conversation?.characterId ?? null,
-          conversation?.userPersonaId,
+          conversation?.userCharacterId,
           conversation?.scenarioId,
           conversation?.groupId,
           request.conversationId
@@ -3012,7 +2961,7 @@ function registerChatHandlers() {
         if (!sender.isDestroyed()) sender.send('chat:stream', payload);
       };
 
-      const persona = request.personaId ? conversationService.getPersona(request.personaId) : null;
+      const persona = playedCharacterFor(request.personaId, request.characterId);
 
       void (async () => {
         try {
@@ -3063,7 +3012,7 @@ function registerChatHandlers() {
         if (!sender.isDestroyed()) sender.send('chat:stream', payload);
       };
 
-      const persona = request.personaId ? conversationService.getPersona(request.personaId) : null;
+      const persona = playedCharacterFor(request.personaId, request.characterId);
 
       void (async () => {
         try {
@@ -3113,7 +3062,7 @@ function registerChatHandlers() {
         if (!sender.isDestroyed()) sender.send('chat:stream', payload);
       };
 
-      const persona = request.personaId ? conversationService.getPersona(request.personaId) : null;
+      const persona = playedCharacterFor(request.personaId, request.characterId);
 
       void (async () => {
         try {
@@ -3192,7 +3141,7 @@ function registerChatHandlers() {
     ) => {
       const conversation = conversationService.getConversation(request.conversationId);
       assertHiddenContentAccessible(request.characterId, request.personaId, conversation?.scenarioId, conversation?.groupId);
-      const persona = request.personaId ? conversationService.getPersona(request.personaId) : null;
+      const persona = playedCharacterFor(request.personaId, request.characterId);
       const prompt = await chatSessions.composeImagePrompt(
         request.conversationId,
         request.characterId,
@@ -3217,19 +3166,13 @@ function registerChatHandlers() {
   ipcMain.handle(
     'imageGen:save',
     (_, request: { resultId: string; target: ImageGenSaveTarget; targetId: string }) => {
-      if (request.target === 'character') {
-        assertHiddenContentAccessible(request.targetId);
-        if (!characterService.getCharacterById(request.targetId)) throw new Error('Character not found.');
-      } else {
-        assertHiddenContentAccessible(null, request.targetId);
-        if (!conversationService.getPersona(request.targetId)) throw new Error('Persona not found.');
-      }
+      // 'persona' is the character the user plays: a character like any other, same gallery.
+      assertHiddenContentAccessible(request.targetId);
+      if (!characterService.getCharacterById(request.targetId)) throw new Error('Character not found.');
       // Copied (and encrypted, when app encryption is on) like any other imported portrait, so
       // the gallery keeps working after KVGenius clears its own folder.
       const stored = copyImageIntoLibrary(imageGen.resultPath(request.resultId));
-      return request.target === 'character'
-        ? characterImageService.addImage(request.targetId, stored)
-        : personaImageService.addImage(request.targetId, stored);
+      return characterImageService.addImage(request.targetId, stored);
     }
   );
 
@@ -3244,7 +3187,7 @@ function registerChatHandlers() {
       assertNoSpeedTest();
       const conversation = conversationService.getConversation(request.conversationId);
       assertHiddenContentAccessible(request.characterId, request.personaId, conversation?.scenarioId, conversation?.groupId, request.conversationId);
-      const persona = request.personaId ? conversationService.getPersona(request.personaId) : null;
+      const persona = playedCharacterFor(request.personaId, request.characterId);
       const suggestion = await chatSessions.suggestReply(
         request.conversationId,
         request.characterId,

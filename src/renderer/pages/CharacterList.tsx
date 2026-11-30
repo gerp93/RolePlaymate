@@ -11,6 +11,8 @@ import { useImageCrops } from '../hooks/useImageCrops';
 import { FIELD_LIMITS } from '../../shared/fieldLimits';
 import { filterAndSortLibrary, LibrarySort } from '../utils/librarySort';
 import { formatCount, formatTokenRange } from '../utils/usageStats';
+import CharacterLevelBadge from '../components/CharacterLevelBadge';
+import { CharacterLevel } from '../../shared/characterLevel';
 
 // Fewer characters get bigger tiles; past a point tiles bottom out and the grid scrolls
 // instead of shrinking further.
@@ -36,6 +38,7 @@ export default function CharacterList() {
   const [showIssues, setShowIssues] = useState(false);
   const [issues, setIssues] = useState<Record<string, string[]>>({});
   const [tokenEstimates, setTokenEstimates] = useState<Record<string, { low: number; high: number }>>({});
+  const [levels, setLevels] = useState<Record<string, CharacterLevel>>({});
   const coverImageIds = Object.values(coverImages)
     .map((images) => images[0]?.id)
     .filter((id): id is string => !!id);
@@ -59,6 +62,7 @@ export default function CharacterList() {
     setLoading(false);
     // Not awaited -- the estimates fill in after the grid is already showing.
     void window.electronAPI.characters.getAllTokenEstimates().then(setTokenEstimates);
+    void window.electronAPI.characters.getLevels().then(setLevels);
   }
 
   // Issues are only fetched while the toggle is on, so a mutation elsewhere (create/delete/
@@ -228,6 +232,7 @@ export default function CharacterList() {
                     )}
                     {character.isHidden && <p className="text-muted persona-warning">🔒 Hidden</p>}
                     <div className="character-card-stats">
+                      <CharacterLevelBadge level={levels[character.id]} />
                       <span>{formatCount(character.messageCount, 'message')}</span>
                       {tokenEstimates[character.id] && (
                         <span title="Estimated base-prompt tokens, across this character's scenarios">

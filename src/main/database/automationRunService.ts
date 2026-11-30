@@ -70,7 +70,7 @@ export interface CreateAutomationRunInput {
 function hiddenConditions(alias: string): string[] {
   return [
     `NOT EXISTS (SELECT 1 FROM characters c WHERE c.id = ${alias}.character_id AND c.is_hidden = 1)`,
-    `NOT EXISTS (SELECT 1 FROM user_personas p WHERE p.id = ${alias}.persona_id AND p.is_hidden = 1)`,
+    `NOT EXISTS (SELECT 1 FROM characters p WHERE p.id = ${alias}.persona_id AND p.is_hidden = 1)`,
     `NOT EXISTS (SELECT 1 FROM scenarios s WHERE s.id = ${alias}.scenario_id AND s.is_hidden = 1)`,
   ];
 }

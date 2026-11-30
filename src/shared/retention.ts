@@ -97,7 +97,7 @@ export interface RetentionCandidate {
   lastMessageAt: string | null;
   createdAt: string;
   characterId: string | null;
-  userPersonaId: string | null;
+  userCharacterId: string | null;
   scenarioId: string | null;
   /** World (and personal) books brought in by this chat's character and/or persona. */
   lorebookIds: string[];
@@ -285,7 +285,7 @@ function conversationMatchesLibrary(
   if (!characterOn && !personaOn && !loreOn) return true;
 
   const characterHit = characterOn && conversationMatchesCharacter(candidate, rule.characterFilters);
-  const personaId = candidate.userPersonaId;
+  const personaId = candidate.userCharacterId;
   const personaHit = personaOn && personaId != null && rule.personaIds.includes(personaId);
   const loreHit = loreOn && rule.lorebookIds.some((id) => candidate.lorebookIds.includes(id));
 

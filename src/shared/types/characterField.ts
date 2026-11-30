@@ -3,7 +3,7 @@ export type FieldType = 'personality' | 'dialogue';
 export const FIELD_TYPES: FieldType[] = ['personality', 'dialogue'];
 
 export const FIELD_LABELS: Record<FieldType, string> = {
-  personality: 'Personality',
+  personality: 'Personality & background',
   dialogue: 'Example Dialogue',
 };
 

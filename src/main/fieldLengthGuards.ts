@@ -3,7 +3,6 @@ import type { CreateCharacterInput, UpdateCharacterInput } from '../shared/types
 import type { CharacterTtsVoice } from '../shared/types/tts';
 import type { CreateScenarioInput, UpdateScenarioInput } from '../shared/types/scenario';
 import type { CreateGroupInput, UpdateGroupInput } from '../shared/types/group';
-import type { CreateUserPersonaInput, UpdateUserPersonaInput } from '../shared/types/userPersona';
 import type {
   CreateLorebookInput,
   UpdateLorebookInput,
@@ -132,17 +131,6 @@ export function guardScenarioCreate(input: CreateScenarioInput): void {
 export function guardScenarioUpdate(input: UpdateScenarioInput): void {
   guardName(input.name);
   guardShort(input.description, 'Description');
-}
-
-export function guardPersonaCreate(input: CreateUserPersonaInput): void {
-  guardName(input.name);
-  guardShort(input.description);
-}
-
-export function guardPersonaUpdate(input: UpdateUserPersonaInput): void {
-  guardName(input.name);
-  guardShort(input.description);
-  if ('ttsVoice' in input) guardTtsVoice(input.ttsVoice);
 }
 
 export function guardLorebookCreate(input: CreateLorebookInput): void {

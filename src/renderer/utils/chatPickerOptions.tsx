@@ -1,5 +1,4 @@
 import { Character } from '../../shared/types/character';
-import { UserPersona } from '../../shared/types/userPersona';
 import { Scenario } from '../../shared/types/scenario';
 import { GroupWithMembers } from '../../shared/types/group';
 import { OllamaModelInfo } from '../../shared/types/ollama';
@@ -93,8 +92,9 @@ export function buildGroupPickerOptions(
   });
 }
 
+/** The "You play" picker: the same characters, for the user's side of the chat. */
 export function buildPersonaPickerOptions(
-  personas: UserPersona[],
+  personas: Character[],
   coverUrls: Record<string, string | null>,
   worldBookNames: Record<string, string[]> = {}
 ): StartPickerOption[] {

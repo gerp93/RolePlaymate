@@ -1,27 +1,26 @@
 /**
  * Shapes for the library assistant: a free-form chat (separate from roleplay chat) with a local
- * Ollama model that can read the character/persona/scenario library and PROPOSE changes to it.
+ * Ollama model that can read the character/scenario library and PROPOSE changes to it.
  * The model never writes directly -- every change is a proposal the user applies or rejects, and
  * applying one adds a new version (or a new item), so nothing is ever overwritten.
  */
 
 /** Which library entity a proposal is about. */
-export type ProposalEntity = 'character' | 'persona' | 'scenario';
+export type ProposalEntity = 'character' | 'scenario';
 
 /** Which versioned text of that entity. `personality`/`dialogue` belong to a character,
- * `background` to a persona, `content`/`greeting` to a scenario. */
-export type ProposalField = 'personality' | 'dialogue' | 'background' | 'content' | 'greeting';
+ * `content`/`greeting` to a scenario. (Personas were merged into characters; their proposals were
+ * rewritten to characters' by characterMerge.ts, background -> personality.) */
+export type ProposalField = 'personality' | 'dialogue' | 'content' | 'greeting';
 
 export const FIELDS_BY_ENTITY: Record<ProposalEntity, ProposalField[]> = {
   character: ['personality', 'dialogue'],
-  persona: ['background'],
   scenario: ['content', 'greeting'],
 };
 
 export const PROPOSAL_FIELD_LABELS: Record<ProposalField, string> = {
-  personality: 'Personality',
+  personality: 'Personality & background',
   dialogue: 'Example dialogue',
-  background: 'Background',
   content: 'Scenario text',
   greeting: 'Opening greeting',
 };
@@ -36,7 +35,7 @@ export interface NewVersionPayload {
   after: string;
 }
 
-/** A brand-new character, persona or scenario. A scenario is owned by exactly one character OR one
+/** A brand-new character or scenario. A scenario is owned by exactly one character OR one
  * group, named by `ownerCharacterId` / `ownerGroupId`. */
 export interface CreatePayload {
   entity: ProposalEntity;

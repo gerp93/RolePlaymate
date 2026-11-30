@@ -476,8 +476,8 @@ export class ChatSessionManager {
     if (!conversation?.characterId) return null;
 
     try {
-      const persona = conversation.userPersonaId
-        ? this.conversations.getPersona(conversation.userPersonaId)
+      const persona = conversation.userCharacterId
+        ? this.conversations.getPlayedCharacter(conversation.userCharacterId)
         : null;
       const scenarioContent = conversation.scenarioId
         ? this.scenarios.getActiveContent(conversation.scenarioId)
@@ -526,8 +526,8 @@ export class ChatSessionManager {
     try {
       const groupTurn = this.getGroupTurn(conversationId, reply.speakerCharacterId);
       if (!groupTurn) return null;
-      const persona = conversation.userPersonaId
-        ? this.conversations.getPersona(conversation.userPersonaId)
+      const persona = conversation.userCharacterId
+        ? this.conversations.getPlayedCharacter(conversation.userCharacterId)
         : null;
       const scenarioContent = conversation.scenarioId
         ? this.scenarios.getActiveContent(conversation.scenarioId)
@@ -639,7 +639,7 @@ export class ChatSessionManager {
         ? (this.characters.getCharacterById(conversation.characterId)?.name ?? 'Character')
         : 'Character';
       const personaName =
-        (conversation.userPersonaId ? this.conversations.getPersona(conversation.userPersonaId)?.name : null) ?? 'User';
+        (conversation.userCharacterId ? this.conversations.getPlayedCharacter(conversation.userCharacterId)?.name : null) ?? 'User';
       const recent = messages
         .filter((message) => message.content.trim())
         .slice(-4)
@@ -679,7 +679,7 @@ export class ChatSessionManager {
     if (!pending.speakerId || !pending.promptInputs) return null;
     try {
       const conversation = this.conversations.getConversation(conversationId);
-      const persona = conversation?.userPersonaId ? this.conversations.getPersona(conversation.userPersonaId) : null;
+      const persona = conversation?.userCharacterId ? this.conversations.getPlayedCharacter(conversation.userCharacterId) : null;
       return this.prompts.buildSystemPrompt(pending.speakerId, {
         ...pending.promptInputs,
         personaName: persona?.name ?? pending.promptInputs.personaName,
@@ -819,7 +819,7 @@ export class ChatSessionManager {
     // character with a bigger book, and keeping the two scans independent is what makes that
     // true regardless of either book's size.
     const personaLoreResult = request.personaId
-      ? scanLore(this.lorebooks.getEntriesForPersona(request.personaId), historyTurns, userText)
+      ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, userText)
       : null;
 
     const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
@@ -1220,7 +1220,7 @@ export class ChatSessionManager {
 
     const characterLore = scanLore(this.lorebooks.getEntriesForCharacter(speakerId), historyTurns, trimmed);
     const personaLoreResult = request.personaId
-      ? scanLore(this.lorebooks.getEntriesForPersona(request.personaId), historyTurns, trimmed)
+      ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, trimmed)
       : null;
 
     const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
@@ -1413,7 +1413,7 @@ export class ChatSessionManager {
 
     const characterLore = scanLore(this.lorebooks.getEntriesForCharacter(request.characterId), historyTurns, scanQuery);
     const personaLoreResult = request.personaId
-      ? scanLore(this.lorebooks.getEntriesForPersona(request.personaId), historyTurns, scanQuery)
+      ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, scanQuery)
       : null;
 
     const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
@@ -1674,7 +1674,12 @@ export class ChatSessionManager {
       historyTurns: recentTurns,
       characterName: built.characterName,
       personaName: personaName?.trim() || 'You',
-      extras: { ...extras, sceneNote: this.sceneNoteFor(conversationId) },
+      extras: {
+        ...extras,
+        sceneNote: this.sceneNoteFor(conversationId),
+        // The played character is a full character now, so its own example dialogue is a voice guide for the draft.
+        personaDialogue: personaId ? this.conversations.getPlayedCharacter(personaId)?.exampleDialogue : null,
+      },
     });
   }
 
@@ -1741,10 +1746,11 @@ export class ChatSessionManager {
       speakerName: groupTurn ? m.speakerName : null,
     }));
 
-    // Unlike generate(), also pulls in world books attached to the persona itself -- this is
-    // the one place that's meant to surface. See getEntriesForPersonaWithWorldBooks.
+    // Unlike generate(), also pulls in the world books attached to the character the user plays --
+    // this is the one place they surface for the user's side (a normal reply only gets the played
+    // character's personal book, see getPersonalEntriesForCharacter).
     const personaEntries = personaId
-      ? scanLore(this.lorebooks.getEntriesForPersonaWithWorldBooks(personaId), recentTurns, '').selected
+      ? scanLore(this.lorebooks.getEntriesForCharacter(personaId), recentTurns, '').selected
       : [];
     this.recordLoreHits(personaEntries);
     const { world: personaWorldLore, personal: personaLore } = splitByScope(personaEntries);

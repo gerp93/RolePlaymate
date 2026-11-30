@@ -138,7 +138,7 @@ export const ABOUT_TRACKS: AboutTrack[] = [
             <AboutFlow>
               <AboutFlowRow label="Character" detail="Who the AI portrays — personality and voice" />
               <AboutFlowRow label="Scenario" detail="Setting and opening greeting for this chat" />
-              <AboutFlowRow label="Persona" detail="Who you are in the story" />
+              <AboutFlowRow label="You play" detail="Another character: who you are in the story" />
               <AboutFlowRow label="World books" detail="Reference lore injected when keywords match" />
               <AboutFlowRow label="Memories" detail="Facts carried across later turns" />
               <AboutFlowRow label="Model" detail="Ollama model that generates each reply" />
@@ -158,7 +158,7 @@ export const ABOUT_TRACKS: AboutTrack[] = [
             <AboutList
               items={[
                 <>
-                  On the Chat start screen, select <strong>character</strong>, <strong>persona</strong>,{' '}
+                  On the Chat start screen, select <strong>character</strong>, the character <strong>you play</strong>,{' '}
                   <strong>model</strong>, and optionally a <strong>scenario</strong>. Press <strong>Begin</strong>.
                 </>,
                 <>
@@ -169,7 +169,7 @@ export const ABOUT_TRACKS: AboutTrack[] = [
                   for that thread.
                 </>,
                 <>
-                  During the conversation you can change <strong>model</strong>, switch <strong>persona</strong>{' '}
+                  During the conversation you can change <strong>model</strong>, switch who <strong>you play</strong>{' '}
                   (right sidebar <strong>Settings</strong>), swap portraits, and adjust temperature and max tokens.
                 </>,
               ]}
@@ -184,13 +184,19 @@ export const ABOUT_TRACKS: AboutTrack[] = [
         body: (
           <>
             <AboutLead>
-              A character is the AI roleplay partner: name, portrait, and written fields that define behavior.
+              A character is anyone in the story: name, portrait, and written fields that define behavior. In a
+              chat the AI plays one character, and you can play another one.
             </AboutLead>
             <AboutList
               items={[
-                <><strong>Personality</strong> — traits, mannerisms, and background the model should stay in.</>,
+                <><strong>Personality &amp; background</strong> — traits, mannerisms, and history the model should stay in.</>,
                 <><strong>Example dialogue</strong> — sample lines that demonstrate formatting and tone.</>,
-                <>One character can be used in many separate conversations.</>,
+                <>One character can be used in many separate conversations, played by the AI in some and by you in others.</>,
+                <>
+                  Each character shows a <strong>level</strong>: Sketch, Side or Main. It is worked out from how
+                  much is written, with example dialogue counting the most; hover it to see each part&apos;s share.
+                  A long background alone cannot make a Main character.
+                </>,
               ]}
             />
           </>
@@ -248,28 +254,30 @@ export const ABOUT_TRACKS: AboutTrack[] = [
       },
       {
         kicker: 'Library',
-        title: 'Personas',
+        title: 'Playing a character',
         body: (
           <>
             <AboutList
               items={[
                 <>
-                  A <strong>persona</strong> represents you: display name and optional background text.
+                  Pick the character <strong>you play</strong> on the Chat start screen. Any character can be
+                  played by you or by the AI, but not both in the same chat.
                 </>,
                 <>
-                  With both name and background set, the model addresses you by name and can reference your
-                  backstory. Without a persona, you appear as &quot;User.&quot;
+                  With both a name and a Personality &amp; background set, the model addresses you by name and
+                  can reference your backstory. Playing no one, you appear as &quot;User.&quot;
                 </>,
-                <>Personas can be switched mid-conversation from the right sidebar <strong>Settings</strong> tab.</>,
+                <>Who you play can be switched mid-conversation from the right sidebar <strong>Settings</strong> tab.</>,
                 <>
-                  Each persona may have a <strong>personal history</strong> lorebook — private facts only that
-                  persona knows.
+                  Its <strong>example dialogue</strong> shows <strong>Suggest reply</strong> how you talk, and its{' '}
+                  <strong>personal history</strong> lorebook holds facts only that character knows.
                 </>,
+                <>Personas from older versions became characters, with the same text, pictures and history.</>,
               ]}
             />
           </>
         ),
-        pageLink: { to: '/personas', label: 'Personas' },
+        pageLink: { to: '/characters', label: 'Characters' },
       },
       {
         kicker: 'Library',
@@ -345,7 +353,7 @@ export const ABOUT_TRACKS: AboutTrack[] = [
               items={[
                 <>Character identity, personality, scenario, and example dialogue</>,
                 <>Template rules (character instructions, stop phrases)</>,
-                <>Persona context when name and background are both set</>,
+                <>The character you play, when its name and Personality &amp; background are both set</>,
                 <>Matched lore entries and retrieved memories</>,
                 <>Per-turn directions from the composer when provided</>,
               ]}

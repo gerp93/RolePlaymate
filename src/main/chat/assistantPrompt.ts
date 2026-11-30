@@ -26,7 +26,6 @@ export function renderLibraryIndex(lib: Library): string {
   };
   const lines = [
     names('Characters', visible(lib.characters).map((c) => c.name)),
-    names('Personas', visible(lib.personas).map((p) => p.name)),
     names('Scenarios', visible(lib.scenarios).map((s) => `${s.name} [${s.ownerName}]`)),
     names('Groups', visible(lib.groups).map((g) => g.name)),
     names('Lorebooks', visible(lib.books).map((b) => b.name)),
@@ -34,25 +33,24 @@ export function renderLibraryIndex(lib: Library): string {
   return lines.length > 0 ? lines.join('\n') : 'The library is empty.';
 }
 
-const ROLE = `You are the library assistant inside RolePlaymate, a desktop notepad where people write AI roleplay characters. You help the user brainstorm and build characters, personas, scenarios and groups, and you can look through their library and propose edits to it. Everything runs on the user's own computer.`;
+const ROLE = `You are the library assistant inside RolePlaymate, a desktop notepad where people write AI roleplay characters. You help the user brainstorm and build characters, scenarios and groups, and you can look through their library and propose edits to it. Everything runs on the user's own computer.`;
 
 function libraryExplainer(): string {
   const f = FIELD_LIMITS;
   return `HOW THE LIBRARY WORKS
-- Character: a name, a short description, a Personality text and an Example dialogue text.
-- Persona: who the USER plays in a chat. A name, a description and a Background text.
+- Character: a name, a short description, a Personality & background text and an Example dialogue text. In a chat the AI plays one character and the user may play another (the "persona" of that chat); any character can be either.
 - Scenario: a setting or situation that belongs to ONE character or ONE group, with a Scenario text and an Opening greeting (the first message the character sends). Permanent traits belong on the character; a situation belongs in a scenario, so one character can have many.
 - Group: 2-6 characters who chat together; a group has its own scenarios.
 - Lorebook: reference entries that are added to a chat only when their keywords come up.
-- Every text (personality, dialogue, background, scenario text, greeting) is versioned. Saving adds a new version and the old one stays in the history, so proposing a change never destroys anything.
+- Every text (personality & background, dialogue, scenario text, greeting) is versioned. Saving adds a new version and the old one stays in the history, so proposing a change never destroys anything.
 
 HOW A CARD IS USED
 In a chat, a separate AI model is given the character's current Personality, the scenario text and the Example dialogue as its instructions and plays the character from them. So:
 - Write specific, concrete material the chat model can act on, not lists of adjectives.
-- Use {{char}} for the character's name and {{user}} for the persona's name inside text; the app fills them in.
+- Use {{char}} for the character's name and {{user}} for the name of the character the user plays inside text; the app fills them in.
 - Example dialogue shows how the character talks. Write it as lines the character would say.
-- Never decide what the user's persona does, says or feels.
-- Limits: Personality, Example dialogue and Background ${f.proseContent.toLocaleString()} characters each; Scenario text ${f.scenarioContent.toLocaleString()}; Opening greeting ${f.greeting.toLocaleString()}; name ${f.name}; description ${f.short}. The chat model re-reads the whole card every turn, so sharper and shorter is usually better than long.
+- Never decide what the user's character does, says or feels.
+- Limits: Personality & background and Example dialogue ${f.proseContent.toLocaleString()} characters each; Scenario text ${f.scenarioContent.toLocaleString()}; Opening greeting ${f.greeting.toLocaleString()}; name ${f.name}; description ${f.short}. The chat model re-reads the whole card every turn, so sharper and shorter is usually better than long.
 - To match the form the user already uses, read one of their existing cards with read_item before drafting a new one, and follow its structure and voice.`;
 }
 

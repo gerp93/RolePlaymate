@@ -45,7 +45,12 @@ export interface SuggestionExtras {
   stalled?: boolean;
   /** The chat's scene note, so the persona's line stays where the story is now. */
   sceneNote?: string | null;
+  /** The played character's own example dialogue, as a guide to how they talk. */
+  personaDialogue?: string | null;
 }
+
+/** Example dialogue beyond this is cut: it is a voice guide, not a second transcript. */
+export const PERSONA_DIALOGUE_MAX_CHARS = 1500;
 
 function buildSuggestionPrompt(
   characterContext: string,
@@ -70,6 +75,7 @@ function buildSuggestionPrompt(
     transcript || '(no messages yet)',
     '[/RECENT CONVERSATION]',
     '',
+    ...personaDialogueBlock(personaName, extras.personaDialogue),
     `You are helping ${personaName} -- the user's own character -- decide what to say or do`,
     `next, responding to ${characterName}'s most recent message above. Write ONE short,`,
     `in-character message as ${personaName}: their next line of dialogue and/or actions, in`,
@@ -88,6 +94,24 @@ function buildSuggestionPrompt(
     `Do NOT write anything for ${characterName}. Do NOT include a name prefix or wrap the`,
     'whole reply in quotation marks. Reply with only the message itself.',
   ].join('\n');
+}
+
+/** The played character's example dialogue, framed as how they talk -- never lines to repeat. Empty when
+ * they have none. Cut at a line break near PERSONA_DIALOGUE_MAX_CHARS. */
+export function personaDialogueBlock(personaName: string, dialogue: string | null | undefined): string[] {
+  let text = (dialogue ?? '').trim();
+  if (!text) return [];
+  if (text.length > PERSONA_DIALOGUE_MAX_CHARS) {
+    const cut = text.lastIndexOf('\n', PERSONA_DIALOGUE_MAX_CHARS);
+    text = text.slice(0, cut > PERSONA_DIALOGUE_MAX_CHARS / 2 ? cut : PERSONA_DIALOGUE_MAX_CHARS).trim();
+  }
+  return [
+    `[HOW ${personaName.toUpperCase()} TALKS]`,
+    text,
+    `[/HOW ${personaName.toUpperCase()} TALKS]`,
+    `(Example dialogue for ${personaName}: match the voice, do not copy these lines.)`,
+    '',
+  ];
 }
 
 /**

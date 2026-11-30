@@ -24,7 +24,6 @@ import {
 import { Character } from '../../shared/types/character';
 import { Lorebook } from '../../shared/types/lorebook';
 import { Scenario } from '../../shared/types/scenario';
-import { UserPersona } from '../../shared/types/userPersona';
 import { useSecurity } from '../context/SecurityContext';
 
 function formatLastRun(state: ChatRetentionState): string {
@@ -71,7 +70,8 @@ export default function RetentionRulesPanel({
   const [scopeByRuleId, setScopeByRuleId] = useState<Record<string, number>>({});
   const [scopeFailed, setScopeFailed] = useState(false);
   const [characters, setCharacters] = useState<Character[]>([]);
-  const [personas, setPersonas] = useState<UserPersona[]>([]);
+  // The "Played as" filter (stored as personaIds) names characters the user plays: the same library.
+  const personas = characters;
   const [worldBooks, setWorldBooks] = useState<Lorebook[]>([]);
   const [scenariosByCharacter, setScenariosByCharacter] = useState<Record<string, Scenario[]>>({});
   const [scenariosUnlockToken, setScenariosUnlockToken] = useState<boolean | null>(null);
@@ -87,12 +87,10 @@ export default function RetentionRulesPanel({
     setEntitiesReady(false);
     void Promise.all([
       window.electronAPI.characters.getAll(),
-      window.electronAPI.personas.getAll(),
       window.electronAPI.lorebooks.getWorldBooks(),
-    ]).then(([nextCharacters, nextPersonas, nextBooks]) => {
+    ]).then(([nextCharacters, nextBooks]) => {
       if (cancelled) return;
       setCharacters(nextCharacters);
-      setPersonas(nextPersonas);
       setWorldBooks(nextBooks);
       setEntitiesReady(true);
     });
@@ -360,7 +358,7 @@ export default function RetentionRulesPanel({
         <>
           {hiddenRuleCount > 0 && !hiddenUnlocked && (
             <p className="settings-retention-hidden-notice">
-              Some rules aren&apos;t shown because they involve hidden characters, personas,
+              Some rules aren&apos;t shown because they involve hidden characters,
               scenarios, or world books. Unlock hidden content to view them.
             </p>
           )}
@@ -660,7 +658,7 @@ type AddDraft = {
 
 const LIBRARY_KINDS: { kind: LibraryKind; label: string }[] = [
   { kind: 'character', label: 'Character' },
-  { kind: 'persona', label: 'Persona' },
+  { kind: 'persona', label: 'Played as' },
   { kind: 'lorebook', label: 'World book' },
 ];
 
@@ -694,7 +692,7 @@ function RetentionEntityFilters({
   rule: RetentionRuleDraft;
   disabled: boolean;
   characters: Character[];
-  personas: UserPersona[];
+  personas: Character[];
   worldBooks: Lorebook[];
   scenariosByCharacter: Record<string, Scenario[]>;
   hiddenUnlocked: boolean;
@@ -799,7 +797,7 @@ function RetentionEntityFilters({
                 )}
                 {personaCount > 0 && (
                   <span className="settings-retention-library-pill">
-                    {countLabel(personaCount, 'persona', 'personas')}
+                    {countLabel(personaCount, 'played character', 'played characters')}
                   </span>
                 )}
                 {worldBookCount > 0 && (
@@ -819,7 +817,7 @@ function RetentionEntityFilters({
       <p className="text-muted settings-retention-library-lead">
         With nothing selected, every chat that matches the age and message filters is deleted.
         {rule.libraryMatch === 'or'
-          ? ' Any of these matches a chat that involves any selected character, persona, or world book.'
+          ? ' Any of these matches a chat that involves any selected character, played character, or world book.'
           : ' Every type matches only chats that involve at least one of each type you add.'}
         {' '}
         When you add a character, pick a scenario or all scenarios; that choice stays until you
@@ -849,7 +847,7 @@ function RetentionEntityFilters({
       </div>
       {!hasLibrary ? (
         <p className="text-muted settings-retention-entity-empty">
-          No characters, personas, or world books yet.
+          No characters or world books yet.
         </p>
       ) : (
         <>
@@ -888,7 +886,7 @@ function RetentionEntityFilters({
                   );
                 })}
               </LibraryFilterColumn>
-              <LibraryFilterColumn title="Personas" empty={rule.personaIds.length === 0}>
+              <LibraryFilterColumn title="Played as" empty={rule.personaIds.length === 0}>
                 {rule.personaIds.map((id) => (
                   <li key={id} className="settings-retention-library-col-item">
                     <span className="settings-retention-library-col-name">

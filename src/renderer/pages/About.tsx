@@ -52,7 +52,7 @@ export default function About() {
               <span className="about-hero-arrow">→</span>
               <span className="about-hero-chip about-hero-chip-accent">Chat</span>
               <span className="about-hero-arrow">←</span>
-              <span className="about-hero-chip">Persona</span>
+              <span className="about-hero-chip">You play</span>
             </div>
           </header>
 

@@ -19,7 +19,7 @@ export const OLLAMA_SETUP_STEPS: AboutStep[] = [
         <AboutList
           items={[
             <>
-              <strong>Library</strong> — characters, personas, world books, and images stored in a local
+              <strong>Library</strong> — characters, world books, and images stored in a local
               database. No extra software required.
             </>,
             <>

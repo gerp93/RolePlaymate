@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Character } from '../../../shared/types/character';
-import { UserPersona } from '../../../shared/types/userPersona';
 import { Scenario } from '../../../shared/types/scenario';
 import { GroupWithMembers } from '../../../shared/types/group';
 import {
@@ -54,7 +53,8 @@ interface Props {
   characters: Character[];
   /** Groups offered behind the Character/Group toggle in the party picker. */
   groups: GroupWithMembers[];
-  personas: UserPersona[];
+  /** Characters the user can play: the library minus whoever the AI plays. */
+  personas: Character[];
   scenarios: Scenario[];
   modelPickerOptions: StartPickerOption[];
   modelsReady: boolean;
@@ -381,7 +381,7 @@ export default function ChatStartScreen({
 
         <StartNode
           placement="persona"
-          role="Persona"
+          role="You play"
           unselected={!personaId}
           panel={
             <StartScreenPicker
@@ -389,16 +389,16 @@ export default function ChatStartScreen({
               onChange={onPersonaChange}
               options={personaOptions}
               placeholder="Select…"
-              ariaLabel="Persona"
+              ariaLabel="You play"
               gallery="right"
             />
           }
         >
           <PortraitFrame
             portrait={personaPortrait}
-            alt={selectedPersona?.name ?? 'Persona'}
+            alt={selectedPersona?.name ?? 'You play'}
             fallback={selectedPersona?.name?.charAt(0).toUpperCase() ?? '◎'}
-            imageOwner="persona"
+            imageOwner="character"
             crop={personaPortrait ? crops[personaPortrait.id]?.chatStart : undefined}
             onCropSaved={onCropSaved}
           />
@@ -445,7 +445,7 @@ export default function ChatStartScreen({
               onChange={onModelChange}
               options={modelPickerOptions}
               placeholder={
-                !modelsReady ? '—' : !partyReady ? 'Pick character & persona' : 'Select model…'
+                !modelsReady ? '—' : !partyReady ? 'Pick both characters' : 'Select model…'
               }
               disabled={!modelsReady || !partyReady}
               ariaLabel="Model"
@@ -472,7 +472,7 @@ export default function ChatStartScreen({
               Begin
             </>
           ) : (
-            'Choose character or group, persona & model'
+            'Choose character or group, who you play & model'
           )}
         </button>
       </div>

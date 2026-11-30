@@ -349,7 +349,7 @@ export default function Composer({
             className="chat-suggest-in-field"
             disabled={disabled || isGenerating || suggesting}
             onClick={() => void requestSuggestion()}
-            title="Draft what your persona might say next"
+            title="Draft what your character might say next"
           >
             {suggesting ? '💡 Thinking…' : '💡 Suggest'}
           </button>

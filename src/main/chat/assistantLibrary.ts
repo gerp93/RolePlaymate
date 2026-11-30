@@ -1,5 +1,5 @@
 /**
- * A read-only snapshot of the library for the assistant's tools: every character, persona, scenario,
+ * A read-only snapshot of the library for the assistant's tools: every character, scenario,
  * group and book with the text of its ACTIVE version, already filtered for the hidden-items PIN.
  *
  * The snapshot is rebuilt on each tool call rather than cached. A cache would go stale the moment the
@@ -11,7 +11,6 @@ import { CharacterService } from '../database/characterService';
 import { CharacterFieldService } from '../database/characterFieldService';
 import { FieldVersionService } from '../database/fieldVersionService';
 import { ConversationService } from '../database/conversationService';
-import { PersonaFieldVersionService } from '../database/personaFieldVersionService';
 import { ScenarioService } from '../database/scenarioService';
 import { GroupService } from '../database/groupService';
 import { LorebookService } from '../database/lorebookService';
@@ -24,7 +23,6 @@ export interface LibraryServices {
   fields: CharacterFieldService;
   fieldVersions: FieldVersionService;
   conversations: ConversationService;
-  personaVersions: PersonaFieldVersionService;
   scenarios: ScenarioService;
   groups: GroupService;
   lorebooks: LorebookService;
@@ -40,14 +38,6 @@ export interface LibCharacter {
   hidden: boolean;
   isQuick: boolean;
   worldBooks: string[];
-}
-
-export interface LibPersona {
-  id: string;
-  name: string;
-  description: string;
-  background: string;
-  hidden: boolean;
 }
 
 export interface LibScenario {
@@ -91,7 +81,6 @@ export interface LibBook {
 
 export interface Library {
   characters: LibCharacter[];
-  personas: LibPersona[];
   scenarios: LibScenario[];
   groups: LibGroup[];
   books: LibBook[];
@@ -144,17 +133,6 @@ export function loadLibrary(s: LibraryServices): Library {
       worldBooks: s.lorebooks.getBooksForCharacter(c.id).world.filter((b) => see(b.isHidden)).map((b) => b.name),
     });
   }
-
-  const allPersonas = s.conversations.listPersonas();
-  const personas: LibPersona[] = allPersonas
-    .filter((p) => see(p.isHidden))
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      description: p.description ?? '',
-      background: p.background ?? '',
-      hidden: p.isHidden,
-    }));
 
   const allGroups = s.groups.getAllGroups();
   const groupHidden = new Map<string, boolean>();
@@ -209,12 +187,5 @@ export function loadLibrary(s: LibraryServices): Library {
       books.push(loadBook(s, personal, c.name, personal.isHidden || c.isHidden));
     }
   }
-  for (const p of allPersonas) {
-    const personal = s.lorebooks.getBooksForPersona(p.id).personal;
-    if (personal && see(personal.isHidden || p.isHidden)) {
-      books.push(loadBook(s, personal, p.name, personal.isHidden || p.isHidden));
-    }
-  }
-
-  return { characters, personas, scenarios, groups, books };
+  return { characters, scenarios, groups, books };
 }

@@ -648,3 +648,27 @@ textarea {
 .speed-table td:last-child {
   text-align: left;
 }
+
+/* Character level (Sketch / Side / Main): see shared/characterLevel.ts. */
+.character-level-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-hover);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  cursor: help;
+}
+
+.character-level-side {
+  color: var(--color-accent-blue);
+  border-color: var(--color-accent-blue);
+}
+
+.character-level-main {
+  color: var(--color-accent-green);
+  border-color: var(--color-accent-green);
+}

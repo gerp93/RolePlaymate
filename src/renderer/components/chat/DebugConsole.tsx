@@ -70,7 +70,7 @@ export default function DebugConsole({
       <GroupHeading>Prompt components</GroupHeading>
       <Section title="Base System Prompt (Character)" icon="👤" body={debug.baseSystemPrompt} defaultOpen />
       <Section title="Character Instructions (always sent)" icon="📋" body={debug.characterInstructions} />
-      <Section title="Persona Context" icon="🎭" body={personaBody} />
+      <Section title="Your character" icon="🎭" body={personaBody} />
 
       <GroupHeading>Scene instructions</GroupHeading>
       <Section title="Instructions (this turn)" icon="🎬" body={debug.directions} defaultOpen />

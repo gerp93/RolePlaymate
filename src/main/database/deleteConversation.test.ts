@@ -5,7 +5,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { initDatabase, closeDatabase } from './schema';
 import { SecurityService } from './securityService';
-import { PersonaFieldVersionService } from './personaFieldVersionService';
 import { CharacterService } from './characterService';
 import { ConversationService } from './conversationService';
 
@@ -17,7 +16,7 @@ function withService(
     const db = initDatabase(path.join(dir, 'test.db'));
     const security = new SecurityService(db);
     const characterId = new CharacterService(db, security).createCharacter({ name: 'Ada' }).id;
-    run(new ConversationService(db, security, new PersonaFieldVersionService(db)), characterId, db);
+    run(new ConversationService(db, security), characterId, db);
   } finally {
     closeDatabase();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -64,6 +63,14 @@ test('the foreign keys a conversation delete cascades through are indexed', () =
 
     const byMessage = plan(`SELECT id FROM conversation_memories WHERE message_id = 'x'`);
     assert.match(byMessage, /USING (COVERING )?INDEX/i, byMessage);
+
+    // Deleting a character (or one of its portraits) sets these to NULL in every conversation that
+    // played it, so they need indexes too.
+    const byUserCharacter = plan(`SELECT id FROM conversations WHERE user_character_id = 'x'`);
+    assert.match(byUserCharacter, /idx_conversations_user_character/, byUserCharacter);
+
+    const byUserImage = plan(`SELECT id FROM conversations WHERE user_image_id = 'x'`);
+    assert.match(byUserImage, /idx_conversations_user_image/, byUserImage);
   });
 });
 

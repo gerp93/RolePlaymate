@@ -1,4 +1,4 @@
-import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import CharacterList from './pages/CharacterList';
 import CharacterDetail from './pages/CharacterDetail';
 import GroupList from './pages/GroupList';
@@ -8,8 +8,6 @@ import PromptSettings from './pages/PromptSettings';
 import ModelTuning from './pages/ModelTuning';
 import Chat from './pages/Chat';
 import Assistant from './pages/Assistant';
-import PersonaList from './pages/PersonaList';
-import PersonaDetail from './pages/PersonaDetail';
 import WorldBookList from './pages/WorldBookList';
 import WorldBookDetail from './pages/WorldBookDetail';
 import About from './pages/About';
@@ -18,6 +16,11 @@ import Layout from './components/Layout';
 import { ThemeProvider } from './context/ThemeContext';
 import { SecurityProvider } from './context/SecurityContext';
 import './themes.css';
+
+function PersonaRedirect() {
+  const { personaId } = useParams();
+  return <Navigate to={personaId ? `/characters/${personaId}` : '/characters'} replace />;
+}
 
 function App() {
   return (
@@ -35,8 +38,9 @@ function App() {
               <Route path="/chat/:conversationId" element={<Chat />} />
               <Route path="/assistant" element={<Assistant />} />
               <Route path="/assistant/:conversationId" element={<Assistant />} />
-              <Route path="/personas" element={<PersonaList />} />
-              <Route path="/personas/:personaId" element={<PersonaDetail />} />
+              {/* Personas are characters now, with the same ids: old links land on the character. */}
+              <Route path="/personas" element={<Navigate to="/characters" replace />} />
+              <Route path="/personas/:personaId" element={<PersonaRedirect />} />
               <Route path="/world-books" element={<WorldBookList />} />
               <Route path="/world-books/:lorebookId" element={<WorldBookDetail />} />
               <Route path="/settings" element={<Settings />} />

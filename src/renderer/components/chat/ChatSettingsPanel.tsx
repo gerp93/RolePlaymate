@@ -151,13 +151,13 @@ export default function ChatSettingsPanel({
         message={
           <>
             <strong>Locked during an automated run</strong>
-            <span>The run plays this persona.</span>
+            <span>The run plays this character.</span>
           </>
         }
       >
       {conversationId && (
         <section className="chat-settings-section">
-          <h3 className="chat-settings-section-title">Persona</h3>
+          <h3 className="chat-settings-section-title">You play</h3>
           <div title="Change who you're playing without disturbing the conversation so far">
             <StartScreenPicker
               className="start-screen-picker-compact start-screen-picker-settings"
@@ -165,7 +165,7 @@ export default function ChatSettingsPanel({
               onChange={onPersonaChange}
               options={personaPickerOptions}
               placeholder="Select…"
-              ariaLabel="Persona"
+              ariaLabel="You play"
             />
           </div>
         </section>
@@ -385,12 +385,12 @@ export default function ChatSettingsPanel({
           {personaSpeechAvailable && (
             <label className="chat-settings-field">
               <span className="chat-settings-field-label chat-settings-field-label-row">
-                Persona speech
-                <SettingsInfoTip ariaLabel="How Persona speech modes work">
+                Your character's speech
+                <SettingsInfoTip ariaLabel="How your character's speech modes work">
                   <dl>
                     <div>
                       <dt>Off</dt>
-                      <dd>No speech on persona lines.</dd>
+                      <dd>No speech on your lines.</dd>
                     </div>
                     <div>
                       <dt>Auto</dt>
@@ -417,12 +417,12 @@ export default function ChatSettingsPanel({
           {personaSpeechAvailable && personaTrack !== 'off' && (
             <label className="chat-settings-field">
               <span className="chat-settings-field-label chat-settings-field-label-row">
-                Who reads your persona
-                <SettingsInfoTip ariaLabel="How Who reads your persona works">
+                Who reads your lines
+                <SettingsInfoTip ariaLabel="How Who reads your lines works">
                   <dl>
                     <div>
-                      <dt>Persona (all)</dt>
-                      <dd>The persona voice reads the entire line.</dd>
+                      <dt>Your character (all)</dt>
+                      <dd>Your character's voice reads the entire line.</dd>
                     </div>
                     <div>
                       <dt>Narrator (all)</dt>
@@ -432,7 +432,7 @@ export default function ChatSettingsPanel({
                       <dt>Split italics</dt>
                       <dd>
                         Italic text <em>*like this*</em> is read by the narrator; the rest is read
-                        by the persona.
+                        by your character.
                       </dd>
                     </div>
                   </dl>
@@ -442,7 +442,7 @@ export default function ChatSettingsPanel({
                 value={personaReadingMode}
                 onChange={(e) => onPersonaReadingModeChange(e.target.value as TtsReadingMode)}
               >
-                <option value="character">Persona (all)</option>
+                <option value="character">Your character (all)</option>
                 <option value="narrator" disabled={!narratorVoice}>
                   Narrator (all)
                 </option>

@@ -57,7 +57,7 @@ export default function AutomationPanel({
     : !characterId
       ? 'Pick a character first.'
       : !personaId
-        ? 'Pick a persona on the Settings tab -- it plays the user side.'
+        ? 'Pick who you play on the Settings tab -- the run writes that side.'
         : !model
           ? 'Pick a model first.'
           : active && !automatingHere
@@ -115,7 +115,7 @@ export default function AutomationPanel({
         ) : (
           <>
             <label className="chat-settings-field">
-              <span className="chat-settings-field-label">Turns (a persona line plus a reply)</span>
+              <span className="chat-settings-field-label">Turns (your character's line plus a reply)</span>
               <input
                 type="number"
                 min={MIN_AUTOMATION_TURNS}
@@ -125,9 +125,9 @@ export default function AutomationPanel({
               />
             </label>
             <p className="automation-help">
-              {Number.isNaN(turns) ? 'N' : turns} turns is {Number.isNaN(turns) ? 'N' : turns} persona lines plus{' '}
+              {Number.isNaN(turns) ? 'N' : turns} turns is {Number.isNaN(turns) ? 'N' : turns} lines from your character plus{' '}
               {Number.isNaN(turns) ? 'N' : turns} replies, {Number.isNaN(turns) ? '2N' : turns * 2} messages. The model
-              runs once for each persona line (unless generic lines are on) and once for each reply, plus a redo when a
+              runs once for each of your character's lines (unless generic lines are on) and once for each reply, plus a redo when a
               reply repeats itself.
             </p>
             <label className="chat-settings-field">
@@ -146,11 +146,11 @@ export default function AutomationPanel({
                 checked={scriptedPersona}
                 onChange={(e) => setScriptedPersona(e.target.checked)}
               />
-              Send generic lines for {personaName || 'the persona'} instead of writing them
+              Send generic lines for {personaName || 'your character'} instead of writing them
             </label>
             <p className="automation-help">
               Lines like &ldquo;Tell me more about that.&rdquo;, the same every time. Tests only how{' '}
-              {characterName || 'the character'} behaves, without the model&apos;s own persona lines (often
+              {characterName || 'the character'} behaves, without the model&apos;s own lines for your character (often
               fragments that wander off) steering the scene.
             </p>
             {!scriptedPersona && (
