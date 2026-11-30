@@ -351,6 +351,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setSceneNote: (id: string, note: string | null) => ipcRenderer.invoke('conversations:setSceneNote', id, note),
     setMood: (id: string, speakerId: string, mood: string | null) =>
       ipcRenderer.invoke('conversations:setMood', id, speakerId, mood),
+    setLockedSpeaker: (id: string, characterId: string | null) =>
+      ipcRenderer.invoke('conversations:setLockedSpeaker', id, characterId),
     addActiveSeconds: (id: string, seconds: number) =>
       ipcRenderer.invoke('conversations:addActiveSeconds', id, seconds),
     setImageMode: (id: string, input: unknown) => ipcRenderer.invoke('conversations:setImageMode', id, input),

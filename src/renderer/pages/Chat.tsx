@@ -30,6 +30,7 @@ import { useChatTimer } from '../hooks/useChatTimer';
 import ChatTimer from '../components/chat/ChatTimer';
 import ImagePickerSelect from '../components/chat/ImagePickerSelect';
 import ConversationMenu from '../components/chat/ConversationMenu';
+import { nextGroupSpeaker } from '../../shared/utils/groupSpeaker';
 import GroupRosterBar from '../components/chat/GroupRosterBar';
 import RespondAsPicker from '../components/chat/RespondAsPicker';
 import CroppableImage from '../components/CroppableImage';
@@ -246,6 +247,10 @@ export default function Chat() {
   const [sceneNote, setSceneNote] = useState('');
   // Each speaker's persistent mood (character id -> text), shown to the model on that speaker's replies.
   const [moods, setMoods] = useState<Record<string, string>>({});
+  // Group chats: the member locked to answer every turn (null = take turns).
+  const [lockedSpeakerId, setLockedSpeakerId] = useState<string | null>(null);
+  const lockedSpeakerIdRef = useRef<string | null>(null);
+  lockedSpeakerIdRef.current = lockedSpeakerId;
   const [sceneSuggestion, setSceneSuggestion] = useState<{
     conversationId: string;
     messageId: string;
@@ -564,6 +569,7 @@ export default function Chat() {
       setKeepForever(conversation.keepForever);
       setSceneNote(conversation.sceneNote ?? '');
       setMoods(conversation.moods ?? {});
+      setLockedSpeakerId(conversation.lockedSpeakerId ?? null);
     })();
   }, [conversationId, navigate]);
 
@@ -571,6 +577,7 @@ export default function Chat() {
     setKeepForever(false);
     setSceneNote('');
     setMoods({});
+    setLockedSpeakerId(null);
     setSceneSuggestion(null);
     void window.electronAPI.retention.setActiveConversation(conversationId ?? null);
     return () => {
@@ -767,10 +774,29 @@ export default function Chat() {
     if (!conversationId || !group) return;
     const roster = group.members.map((m) => m.characterId);
     if (roster.length === 0) return;
-    const last = lastGroupReply?.speakerCharacterId ? roster.indexOf(lastGroupReply.speakerCharacterId) : -1;
-    setCharacterId(roster[(last + 1) % roster.length]);
+    const next = nextGroupSpeaker(roster, lastGroupReply?.speakerCharacterId, lockedSpeakerIdRef.current);
+    if (next) setCharacterId(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, group?.id, rosterKey, lastGroupReply?.id]);
+  // Locking (or the saved lock loading in) hands the locked member the turn at once. Unlocking changes nothing
+  // now: the current pick still answers next, and rotation resumes when that reply lands (the effect above).
+  useEffect(() => {
+    if (!group || !lockedSpeakerId) return;
+    if (group.members.some((m) => m.characterId === lockedSpeakerId)) setCharacterId(lockedSpeakerId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockedSpeakerId, group?.id, rosterKey]);
+
+  const persistLockedSpeaker = (next: string | null) => {
+    setLockedSpeakerId(next);
+    if (!conversationId) return;
+    void window.electronAPI.conversations.setLockedSpeaker(conversationId, next).catch(() => undefined);
+  };
+  // Locking keeps whoever is picked now; a chip click while locked moves the lock, otherwise it is a one-turn pick.
+  const handleRosterSelect = (id: string) => {
+    setCharacterId(id);
+    if (lockedSpeakerId) persistLockedSpeaker(id);
+  };
+  const handleToggleLock = () => persistLockedSpeaker(lockedSpeakerId ? null : characterId || null);
 
   const speakMessage = (
     message: Message,
@@ -1554,7 +1580,9 @@ export default function Chat() {
                   avatarUrl: startCharacterCoverUrls[c.id] ?? null,
                 }))}
                 selectedId={characterId}
-                onSelect={setCharacterId}
+                onSelect={handleRosterSelect}
+                locked={Boolean(lockedSpeakerId)}
+                onToggleLock={handleToggleLock}
                 disabled={session.isGenerating}
               />
             )}

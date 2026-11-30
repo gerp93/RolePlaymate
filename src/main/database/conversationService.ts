@@ -40,6 +40,7 @@ const CONVERSATION_COLUMNS = `
   keep_forever as keepForever,
   scene_note as sceneNote,
   moods,
+  locked_speaker_id as lockedSpeakerId,
   active_seconds as activeSeconds,
   created_at as createdAt,
   updated_at as updatedAt
@@ -61,6 +62,7 @@ const CONVERSATION_COLUMNS_FROM_C = `
   c.keep_forever as keepForever,
   c.scene_note as sceneNote,
   c.moods as moods,
+  c.locked_speaker_id as lockedSpeakerId,
   c.active_seconds as activeSeconds,
   c.created_at as createdAt,
   c.updated_at as updatedAt
@@ -152,6 +154,7 @@ function rowToConversation(row: Record<string, unknown>): Conversation {
     keepForever: !!row.keepForever,
     sceneNote: (row.sceneNote as string | null) ?? null,
     moods: parseMoods(row.moods as string | null),
+    lockedSpeakerId: (row.lockedSpeakerId as string | null) ?? null,
     activeSeconds: Number(row.activeSeconds ?? 0),
     createdAt: row.createdAt as string,
     updatedAt: row.updatedAt as string,
@@ -485,8 +488,8 @@ export class ConversationService {
           `INSERT INTO conversations
              (id, title, model, character_id, group_id, user_persona_id, scenario_id,
               character_image_mode, character_image_id, scenario_image_id,
-              persona_image_mode, persona_image_id, keep_forever, scene_note, moods, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              persona_image_mode, persona_image_id, keep_forever, scene_note, moods, locked_speaker_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           newId,
@@ -508,6 +511,8 @@ export class ConversationService {
           upToMessageId ? '' : source.sceneNote,
           // Moods follow the same rule as the scene note: they describe where the story is now.
           upToMessageId ? null : serializeMoods(source.moods),
+          // A locked speaker is part of where the story is now too: only a whole-chat branch keeps it.
+          upToMessageId ? null : source.lockedSpeakerId,
           now,
           now
         );
@@ -694,6 +699,13 @@ export class ConversationService {
     if (!conversation) throw new Error(`Conversation with id ${id} not found`);
     const next = serializeMoods(withMood(conversation.moods, speakerId, mood));
     this.db.prepare(`UPDATE conversations SET moods = ? WHERE id = ?`).run(next, id);
+    return this.getConversation(id)!;
+  }
+
+  /** Locks which group member answers every turn, or clears the lock (null). Not activity, so `updated_at` is left alone. */
+  setLockedSpeaker(id: string, characterId: string | null): Conversation {
+    if (!this.getConversation(id)) throw new Error(`Conversation with id ${id} not found`);
+    this.db.prepare(`UPDATE conversations SET locked_speaker_id = ? WHERE id = ?`).run(characterId || null, id);
     return this.getConversation(id)!;
   }
 

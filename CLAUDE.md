@@ -332,7 +332,11 @@ conversation's *next speaker* as ordinary `characterId` state -- advanced
 round-robin around the roster after each reply (`Chat.tsx`'s group-turn
 effect) -- so `chat:send`/`chat:continue`'s existing one-speaker-at-a-time
 IPC shape needed no changes; `GroupRosterBar` lets the user override that
-pick before sending.
+pick before sending. The bar's **Lock** toggle pins that pick: `conversations.locked_speaker_id` (nullable text, no foreign
+key, `setLockedSpeaker` / `conversations:setLockedSpeaker`, no `updated_at` bump) names the member who answers every turn, and
+`shared/utils/groupSpeaker.ts`'s `nextGroupSpeaker` skips round-robin while it is set (a click on another chip moves the lock;
+unlocking resumes rotation after the next reply). A lock naming someone no longer on the roster is ignored, and a whole-chat
+branch copies it while a branch cut at an earlier message does not, like the scene note and moods.
 
 ### Respond as (guest speakers)
 
