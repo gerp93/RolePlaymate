@@ -300,6 +300,24 @@ test('a failure before commit rolls everything back and leaves no marker', () =>
   });
 });
 
+test('broken references already in the file do not stop the merge', () => {
+  withDb((db, dbPath) => {
+    seedLegacy(db);
+    // A version row whose field is gone, as an old install that ran without foreign keys could hold.
+    db.pragma('foreign_keys = OFF');
+    db.prepare(
+      `INSERT INTO character_field_versions (id, field_id, version_number, content, is_active, created_at, updated_at)
+       VALUES ('orphan-v', 'no-such-field', 1, 'orphan', 0, ?, ?)`
+    ).run(T0, T0);
+    db.pragma('foreign_keys = ON');
+    assert.ok(db.prepare(`PRAGMA foreign_key_check`).all().length > 0);
+
+    const report = mergePersonasIntoCharacters(db, dbPath);
+    assert.equal(report.personasMerged, 2);
+    assert.equal(isCharacterMergeDone(db), true);
+  });
+});
+
 test('a fresh library with no personas sets the marker without a backup', () => {
   withDb((db, dbPath) => {
     const report = mergePersonasIntoCharacters(db, dbPath);

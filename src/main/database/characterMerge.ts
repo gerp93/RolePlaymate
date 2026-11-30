@@ -74,6 +74,17 @@ function tableExists(db: DatabaseSync, table: string): boolean {
   return !!db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table);
 }
 
+/** Every broken reference in the file, one stable string per problem row. */
+function foreignKeyProblems(db: DatabaseSync): string[] {
+  const rows = db.prepare(`PRAGMA foreign_key_check`).all() as {
+    table: string;
+    rowid: number | bigint | null;
+    parent: string;
+    fkid: number;
+  }[];
+  return rows.map((r) => `${r.table}|${String(r.rowid)}|${r.parent}|${r.fkid}`);
+}
+
 function countOf(db: DatabaseSync, sql: string, ...params: string[]): number {
   return Number((db.prepare(sql).get(...params) as { n: number } | undefined)?.n ?? 0);
 }
@@ -209,6 +220,9 @@ export function mergePersonasIntoCharacters(
   }
 
   transaction(db, () => {
+    // Broken references that were already in the file (e.g. from before foreign keys were
+    // enforced) must not stop the app from starting: only ones this merge would add count.
+    const before = new Set(foreignKeyProblems(db));
     if (hasPersonas) mergeRows(db, report);
     if (hasPersonaProposals) {
       const rows = db
@@ -221,7 +235,7 @@ export function mergePersonasIntoCharacters(
       }
     }
 
-    const dangling = db.prepare(`PRAGMA foreign_key_check`).all();
+    const dangling = foreignKeyProblems(db).filter((key) => !before.has(key));
     if (dangling.length > 0) {
       throw new Error(`The character merge would leave ${dangling.length} broken reference(s); nothing was changed.`);
     }
