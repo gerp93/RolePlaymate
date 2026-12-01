@@ -1974,6 +1974,15 @@ function registerIPCHandlers() {
     }
   );
 
+  // Conversation handlers
+  ipcMain.handle('conversations:getAll', () => conversationService.listConversations());
+  ipcMain.handle('conversations:getById', (_, id: string) => conversationService.getConversation(id));
+  ipcMain.handle('conversations:getMessages', (_, id: string) => conversationService.getMessages(id));
+
+  // Seeds the character's active greeting as the opening assistant message, so it lands in
+  // the transcript and in the model's context rather than being a render-time flourish.
+  ipcMain.handle('conversations:create', (_, input: CreateConversationInput) => createConversationWithGreeting(input));
+
   // "Duplicate as new chat": same character/persona/scenario/model/image picks, no transcript --
   // resolves a fresh greeting exactly like conversations:create above, since this is a brand new
   // conversation, just pre-filled from an existing one instead of the picker's defaults.
