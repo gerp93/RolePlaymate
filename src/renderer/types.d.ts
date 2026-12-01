@@ -24,7 +24,7 @@ import {
   AssistantStreamEvent,
   AssistantToolCall,
 } from '../shared/types/assistant';
-import { PersonaImage } from '../shared/types/personaImage';
+import { CharacterLevel } from '../shared/characterLevel';
 import { ImageGenAspect, ImageGenResult, ImageGenSaveTarget, ImageGenStatus } from '../shared/types/imageGen';
 import {
   BuiltPrompt,
@@ -38,12 +38,6 @@ import {
   TunableSamplerKey,
   ModelSamplerDefaults,
 } from '../shared/types/chat';
-import {
-  UserPersona,
-  CreateUserPersonaInput,
-  UpdateUserPersonaInput,
-  PersonaBackgroundVersion,
-} from '../shared/types/userPersona';
 import { Conversation, ConversationListItem, CreateConversationInput, ImageMode } from '../shared/types/conversation';
 import { ChatRetentionProgress, ChatRetentionRule, ChatRetentionState, ChatRetentionRunResult } from '../shared/retention';
 import {
@@ -100,6 +94,9 @@ declare global {
         getIssues: () => Promise<Record<string, string[]>>;
         getTokenEstimate: (id: string) => Promise<{ low: number; high: number }>;
         getAllTokenEstimates: () => Promise<Record<string, { low: number; high: number }>>;
+        /** Sketch / Side / Main, with the score and what each part gives (null if not visible). */
+        getLevel: (id: string) => Promise<CharacterLevel | null>;
+        getLevels: () => Promise<Record<string, CharacterLevel>>;
       };
       fields: {
         getByCharacter: (characterId: string) => Promise<CharacterField[]>;
@@ -115,13 +112,6 @@ declare global {
         getByCharacter: (characterId: string) => Promise<CharacterImage[]>;
         getAllGroupedByCharacter: () => Promise<Record<string, CharacterImage[]>>;
         add: (characterId: string) => Promise<CharacterImage[]>;
-        remove: (id: string) => Promise<{ success: boolean }>;
-        setCover: (id: string) => Promise<{ success: boolean }>;
-      };
-      personaImages: {
-        getByPersona: (personaId: string) => Promise<PersonaImage[]>;
-        getAllGroupedByPersona: () => Promise<Record<string, PersonaImage[]>>;
-        add: (personaId: string) => Promise<PersonaImage[]>;
         remove: (id: string) => Promise<{ success: boolean }>;
         setCover: (id: string) => Promise<{ success: boolean }>;
       };
@@ -247,7 +237,7 @@ declare global {
           resultId: string;
           target: ImageGenSaveTarget;
           targetId: string;
-        }) => Promise<CharacterImage | PersonaImage>;
+        }) => Promise<CharacterImage>;
       };
 
       chat: {
@@ -376,17 +366,11 @@ declare global {
         clone: (id: string) => Promise<Lorebook>;
         /** Creates the book on first request rather than alongside every character. */
         getPersonalBook: (characterId: string) => Promise<Lorebook>;
-        /** Same, for a persona's own private history. */
-        getPersonalBookForPersona: (personaId: string) => Promise<Lorebook>;
         getForCharacter: (
           characterId: string
         ) => Promise<{ world: Lorebook[]; personal: Lorebook | null }>;
         attach: (characterId: string, lorebookId: string) => Promise<{ success: true }>;
         detach: (characterId: string, lorebookId: string) => Promise<{ success: true }>;
-        /** Same, for a persona's own attached world books (only used by "Suggest reply"). */
-        getForPersona: (personaId: string) => Promise<{ world: Lorebook[]; personal: Lorebook | null }>;
-        attachToPersona: (personaId: string, lorebookId: string) => Promise<{ success: true }>;
-        detachFromPersona: (personaId: string, lorebookId: string) => Promise<{ success: true }>;
       };
       loreEntries: {
         getByBook: (lorebookId: string) => Promise<LorebookEntry[]>;
@@ -414,7 +398,8 @@ declare global {
         duplicate: (sourceId: string) => Promise<Conversation>;
         branch: (sourceId: string, upToMessageId?: string) => Promise<Conversation>;
         rename: (id: string, title: string) => Promise<Conversation>;
-        setPersona: (id: string, userPersonaId: string | null) => Promise<Conversation>;
+        /** The character the user plays in this conversation; null for none. */
+        setUserCharacter: (id: string, userCharacterId: string | null) => Promise<Conversation>;
         setScenario: (id: string, scenarioId: string | null) => Promise<Conversation>;
         setKeepForever: (id: string, keepForever: boolean) => Promise<Conversation>;
         /** Where the story is now; shown to the model every turn. Empty or null clears it. */
@@ -430,8 +415,8 @@ declare global {
             characterImageMode?: ImageMode;
             characterImageId?: string | null;
             scenarioImageId?: string | null;
-            personaImageMode?: ImageMode;
-            personaImageId?: string | null;
+            userImageMode?: ImageMode;
+            userImageId?: string | null;
           }
         ) => Promise<Conversation>;
         delete: (id: string) => Promise<{ success: true }>;
@@ -496,23 +481,6 @@ declare global {
         applyProposal: (id: string) => Promise<{ proposal: AssistantProposal; message: string }>;
         rejectProposal: (id: string) => Promise<AssistantProposal>;
         onStream: (callback: (payload: AssistantStreamEvent) => void) => () => void;
-      };
-      personas: {
-        getAll: () => Promise<UserPersona[]>;
-        create: (input: CreateUserPersonaInput) => Promise<UserPersona>;
-        update: (id: string, input: UpdateUserPersonaInput) => Promise<UserPersona>;
-        setHidden: (id: string, hidden: boolean) => Promise<UserPersona>;
-        delete: (id: string) => Promise<{ success: true }>;
-        clone: (id: string) => Promise<UserPersona>;
-        getTokenEstimate: (id: string) => Promise<{ tokens: number }>;
-        getAllTokenEstimates: () => Promise<Record<string, number>>;
-      };
-      personaFieldVersions: {
-        getByPersona: (personaId: string) => Promise<PersonaBackgroundVersion[]>;
-        getById: (id: string) => Promise<PersonaBackgroundVersion | null>;
-        duplicate: (versionId: string) => Promise<PersonaBackgroundVersion>;
-        updateContent: (id: string, content: string) => Promise<PersonaBackgroundVersion>;
-        delete: (id: string) => Promise<{ success: boolean }>;
       };
       app: {
         getVersion: () => Promise<string>;

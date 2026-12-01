@@ -16,6 +16,8 @@ import { useImageCrops } from '../hooks/useImageCrops';
 import { FIELD_LIMITS } from '../../shared/fieldLimits';
 import { CharacterTtsVoice } from '../../shared/types/tts';
 import { useVoicePreview } from '../hooks/useVoicePreview';
+import CharacterLevelBadge from '../components/CharacterLevelBadge';
+import { CharacterLevel } from '../../shared/characterLevel';
 
 const FIELD_PLACEHOLDERS: Record<string, string> = {
   personality: 'Traits, speech patterns, quirks, values...',
@@ -35,6 +37,7 @@ export default function CharacterDetail() {
   const [imageBusy, setImageBusy] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [tokenEstimate, setTokenEstimate] = useState<{ low: number; high: number } | null>(null);
+  const [level, setLevel] = useState<CharacterLevel | null>(null);
   const voicePreview = useVoicePreview();
   const { crops, refresh: refreshCrops } = useImageCrops(images.map((img) => img.id));
 
@@ -65,6 +68,15 @@ export default function CharacterDetail() {
     // Separate call, not awaited alongside the rest -- it's a nice-to-have estimate, not
     // something the rest of the page should wait on.
     void window.electronAPI.characters.getTokenEstimate(id).then(setTokenEstimate);
+    void window.electronAPI.characters.getLevel(id).then(setLevel);
+  }
+
+  // The editors below save on their own (mostly on blur) without telling this page, so the level is
+  // read again shortly after focus leaves any of them.
+  function refreshLevelSoon() {
+    if (!characterId) return;
+    const id = characterId;
+    window.setTimeout(() => void window.electronAPI.characters.getLevel(id).then(setLevel), 500);
   }
 
   async function handleNameBlur() {
@@ -155,7 +167,7 @@ export default function CharacterDetail() {
 
   return (
     <div className="character-detail-page">
-      <div className="character-detail-fields">
+      <div className="character-detail-fields" onBlur={refreshLevelSoon}>
         <div className="page-header">
           <LimitedInput copyable
             value={nameDraft}
@@ -187,6 +199,8 @@ export default function CharacterDetail() {
         </div>
 
         <p className="text-muted character-detail-stats">
+          <CharacterLevelBadge level={level} />
+          {level && ' '}
           {character.messageCount.toLocaleString()} message{character.messageCount === 1 ? '' : 's'}
           {tokenEstimate && (
             <>

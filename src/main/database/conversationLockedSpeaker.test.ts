@@ -5,7 +5,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { initDatabase, closeDatabase } from './schema';
 import { SecurityService } from './securityService';
-import { PersonaFieldVersionService } from './personaFieldVersionService';
 import { CharacterService } from './characterService';
 import { ConversationService } from './conversationService';
 
@@ -15,7 +14,7 @@ function withService(run: (conversations: ConversationService, characterId: stri
     const db = initDatabase(path.join(dir, 'test.db'));
     const security = new SecurityService(db);
     const characterId = new CharacterService(db, security).createCharacter({ name: 'Ada' }).id;
-    run(new ConversationService(db, security, new PersonaFieldVersionService(db)), characterId);
+    run(new ConversationService(db, security), characterId);
   } finally {
     closeDatabase();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -16,7 +16,7 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
     question: 'Do I need Ollama to use RolePlaymate?',
     answer: (
       <>
-        No for the library — characters, personas, world books, and images work without it. Yes for chat:
+        No for the library — characters, world books, and images work without it. Yes for chat:
         replies are generated through Ollama on your machine. Start and stop Ollama from{' '}
         <Link to="/hardpoint">Hardpoint</Link>. Set the server URL under{' '}
         <Link to="/settings?tab=servers">Settings → Chat Dependencies</Link> if it is not the default.
@@ -43,7 +43,7 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
     answer: (
       <>
         No. After your first message, <strong>character</strong> and <strong>scenario</strong> are fixed for
-        that conversation. You can still change model, persona, portraits, and sampler sliders.
+        that conversation. You can still change model, who you play, portraits, and sampler sliders.
       </>
     ),
   },
@@ -53,7 +53,7 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
     answer: (
       <>
         Keywords must appear in the scan window (recent messages plus the one being sent). The entry may also
-        be over the token budget, or attached only to your persona when the character is replying. Check the{' '}
+        be over the token budget, or attached only to the character you play when the AI&apos;s character is replying. Check the{' '}
         <strong>Debug</strong> panel in chat for the exact match list and scan window.
       </>
     ),
@@ -64,7 +64,7 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
     answer: (
       <>
         <strong>World</strong> entries are shared setting facts anyone in the scene can know.{' '}
-        <strong>Personal history</strong> entries belong to one character or persona and are framed as private
+        <strong>Personal history</strong> entries belong to one character and are framed as private
         memory only they have.
       </>
     ),
@@ -106,7 +106,7 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
         is per rule and off unless you turn it on. Each rule has a library items
         filter; leave it empty to delete every chat that matches the age and
         message filters, or add characters (and those characters&apos;
-        scenarios), personas, or world books to narrow it. Match any selected
+        scenarios), the characters you played, or world books to narrow it. Match any selected
         item, or require every type you added.
       </>
     ),
@@ -117,7 +117,7 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
     answer: (
       <>
         Placeholders in field text. <code>{'{{char}}'}</code> becomes the character&apos;s name;{' '}
-        <code>{'{{user}}'}</code> becomes your persona&apos;s name, or &quot;User&quot; when none is selected.
+        <code>{'{{user}}'}</code> becomes the name of the character you play, or &quot;User&quot; when you play no one.
         They are replaced before text reaches the model.
       </>
     ),
@@ -155,8 +155,8 @@ export const ABOUT_FAQ: AboutFaqItem[] = [
         <Link to="/settings?tab=servers">Settings → Chat Dependencies</Link> (used when the character has none, or when
         Chat Settings is set to narrator / split italics). Import custom voices (WAV or MP3, not MP4)
         from that same Settings card — each clip needs a voice name. Preview a sample line next to
-        the voice picker on a character, a persona, or in Settings. Character and
-        persona speech can each be Off, Auto, or Manual. Chat Settings also chooses
+        the voice picker on a character or in Settings. Speech for the AI&apos;s character and
+        for yours can each be Off, Auto, or Manual. Chat Settings also chooses
         whether a new line interrupts the one that&apos;s playing or waits in a queue — they never
         overlap. Queue mode adds Skip dialogue next to Directions (enabled while something is
         playing). Controls live on each message

@@ -6,8 +6,10 @@ with code in this repository.
 ## What this is
 
 RolePlaymate is an Electron desktop app: a character-writing notepad where
-AI chatbot characters are made of individually editable, versionable fields
-(personality, scenario, opening greeting), plus a portrait image. The library
+roleplay characters are made of individually editable, versionable fields
+(personality & background, example dialogue, scenarios with greetings), plus portrait images.
+There is one kind of character: in a chat the AI plays one (or a group) and the user may play
+another (see "One character type"). The library
 half is a plain versioning tool, modeled on
 [TrackDraft](https://github.com/gerp93/TrackDraft)'s song/part/version split
 applied to character cards instead of lyrics. Roleplay chat is being added on
@@ -74,6 +76,84 @@ its three `CharacterField`s (personality/scenario/greeting) is like a `Part`
 active-version marker, and word-level diff view. Unlike TrackDraft's freely
 add/remove/reorder-able parts, a character's three fields are fixed and
 auto-created alongside the character itself.
+
+## One character type (personas merged into characters)
+
+There used to be Characters (played by the AI) and Personas (played by the user), with separate
+tables, pages and services. They are one type now: any character can be the one the user plays in
+a chat ("You play" on the start screen and in Chat Settings). The personality field keeps its key
+`personality` and is labelled **"Personality & background"** (`FIELD_LABELS`). In code and prompt
+templates "persona" survives only as the name of the *role* -- the user's side of a chat (`personaId`
+in requests, `{persona}` in templates, the persona section of the prompt) -- and always means "the
+character the user plays". There are no persona pages, nav item, services or IPC any more; `/personas`
+links redirect to `/characters` (the ids are the same).
+
+- **Storage.** `conversations.user_character_id` (FK to `characters`, `ON DELETE SET NULL`) is who the user
+  plays; `conversations.user_image_id` (FK to `character_images`) is the pinned portrait of them, with the mode
+  still in `persona_image_mode`. Both are indexed (`idx_conversations_user_character`/`_user_image`, pinned by
+  `deleteConversation.test.ts`). `ConversationService.getPlayedCharacter` builds the `PlayedCharacter`
+  (`shared/types/playedCharacter.ts`: name, the active personality & background, example dialogue, voice) the
+  prompt and TTS need. Retention rules' `personaIds` match `user_character_id`, so old rules keep working.
+- **One side only.** A character cannot be on both sides of a chat. The renderer leaves the played character
+  out of the AI picker, the group roster / next speaker and "Respond as", and leaves the AI's character, a group's
+  members and guests who have already spoken out of "You play" (the current pick always stays listed). The main
+  process refuses it too: `assertPlayedCharacterDistinct` (creating a chat, `conversations:setUserCharacter`) and
+  `playedCharacterFor` on every generation path (send, edit, continue, reply, suggest, image prompt). Switching who
+  the user plays mid-chat still works and clears a "Respond as" pick of that same character.
+- **Quick characters** may be played by the user (they are ordinary characters, offered in "You play" and in the
+  speed test), but still never own a conversation.
+- **What a played character brings.** Its Personality & background fills the persona section (only when it has
+  both a name and that text, as before); its *personal* lorebook is scanned for the persona-lore section of a normal
+  reply (`getPersonalEntriesForCharacter`), while "Suggest reply" also gets its world books
+  (`getEntriesForCharacter`); its example dialogue is shown to "Suggest reply" (and so automation's persona drafter)
+  as a `[HOW <name> TALKS]` block (`personaDialogueBlock`, cut at 1500 chars, "match the voice, do not copy");
+  its voice is the user-side TTS voice. `characters.message_count` counts every message of a chat it is played in (what a persona's counter counted), never twice for one line.
+- **Migration** (`database/characterMerge.ts`, run in `main.ts` right after the database opens, before any service):
+  1. Skipped when `app_meta` holds `characters_merged_personas`. A fresh library with no personas just sets it.
+  2. `PRAGMA integrity_check` must be `ok`.
+  3. Backup: `wal_checkpoint(TRUNCATE)` (refused if busy), copy to `<db>.pre-character-merge-backup.tmp`, check size
+     and SHA-256 against the source, rename, check again. An identical existing backup (an earlier attempt that
+     failed later) is reused; a different one is never overwritten -- a time-stamped name is used instead. An
+     encrypted database is copied still encrypted.
+  4. One `transaction()`: each persona becomes a character **with the same id** (name, description, hidden flag,
+     voice, message count); its background versions become the personality field's versions with the same ids,
+     numbers, text, active flag and timestamps; an empty example-dialogue field is added; `persona_images` are copied
+     into `character_images` with the same ids and their `image_crops` relabelled `character`; `persona_lorebooks`
+     rows go to `character_lorebooks`; personal books are re-owned (`owner_character_id`); conversations get
+     `user_character_id`/`user_image_id` from the old columns; assistant proposals about a persona are rewritten to
+     the character shape (`background` -> `personality`). Counts are checked, `PRAGMA foreign_key_check` must be
+     clean, and the marker is written in the same transaction.
+  5. Any throw rolls everything back (no marker), and `main.ts` shows the startup error dialog and quits, so the app
+     never runs on a half-merged library; the next launch tries again.
+  The old tables (`user_personas`, `persona_background_versions`, `persona_images`, `persona_lorebooks`) and columns
+  (`user_persona_id`, `persona_image_id`, `lorebooks.owner_persona_id`) are **kept, unread**. Image and TTS files are
+  not moved (rows keep their paths). Legacy `v1:` hidden ciphertext copied across is still decrypted afterwards,
+  because `legacyHiddenDecrypt.ts` also covers `characters` and `character_field_versions`. Tested on a real temp
+  database in `characterMerge.test.ts` (ids kept, nothing lost, old tables untouched, second run a no-op, forced
+  failure rolls back with no marker, backup verified / reused / never overwritten).
+
+## Character levels
+
+`shared/characterLevel.ts` (pure, tested in `characterLevel.test.ts`) rates how fully written a character is:
+**Sketch**, **Side** or **Main**. Tokens are estimated as trimmed length / 4 (rounded up). Each part's tokens are
+capped and weighted, and the score is the sum of `round(min(tokens, cap) * weight)`:
+
+| Part | Cap | Weight |
+|---|---|---|
+| Description | 150 | 0.5 |
+| Personality & background (active version) | 1200 | 1 |
+| Example dialogue (active version) | 800 | 2 |
+| Best scenario (content + greeting of the longest visible one) | 600 | 0.75 |
+| Personal lore (enabled entries of its own book, added up) | 800 | 0.5 |
+
+Side needs a score of 350 (`SIDE_MIN_SCORE`). Main needs 1500 (`MAIN_MIN_SCORE`) **and** at least 150 tokens of
+example dialogue and 150 of personality & background. Background alone tops out at 1200 points, so padding it can
+never make a Main character (a test pins this); everything maxed but dialogue is still Side. The main process
+computes it from the current text (`characters:getLevel` / `characters:getLevels`; hidden characters, scenarios
+and books are left out while locked) and the renderer shows a `CharacterLevelBadge` with a tooltip
+(`describeCharacterLevel`: each part's tokens and points, and what the next level needs) on the Characters list
+and the character page (refreshed when a field loses focus). The thresholds are a first guess; change the named
+constants, not the callers.
 
 `src/renderer/themes.css` is vendored from
 [VisualAssault](https://github.com/gerp93/VisualAssault)
@@ -194,16 +274,17 @@ UI; WAV/MP3 only (not MP4). Import requires a voice name (stored in
 source extension). Settings can also open Chatterbox's `reference_audio`
 folder. Stock voices are preview-only here and are not deleted from here.
 Settings also stores an optional narrator voice in `app-config.json`; chat uses the
-character or persona voice if set, otherwise the narrator. Chat Settings (right
-sidebar) has independent tracks for character replies and persona (user) lines: Off,
-Auto, or Manual, each with Character/Persona vs Narrator vs split
+speaking character's voice if set (the AI's character, or the character the user plays for user lines),
+otherwise the narrator. Chat Settings (right
+sidebar) has independent tracks for character replies and the user's lines: Off,
+Auto, or Manual, each with the character's own voice vs Narrator vs split
 italics. Chat Settings also has Interrupt vs Queue for new speech when at least
 one track is not Off: only one clip plays at a time; Interrupt cuts the current
 clip when the next line is ready, Queue waits until it finishes. Queue mode
 shows Skip dialogue next to Directions only while a clip is generating or
 playing -- it drops the current clip and starts the next. Clicking Play on a
 message always cuts in. Same-voice lines stay one Chatterbox request; split queues clips
-and prefetches the next while the current one plays. Persona Auto
+and prefetches the next while the current one plays. The user's-lines Auto
 queues ahead of the character reply. Play/pause, the equalizer, a generate
 button (Speak), and a spinner while synthesizing live on each
 message's footer tray. The WAV is stored beside the database (`tts/`, path
@@ -217,7 +298,7 @@ A settings/situations list owned 1-to-N by either a character or a
 [Group](#groups) -- never both, enforced by a `CHECK` on `scenarios`
 (`character_id`/`group_id`, exactly one non-null) -- not shared many-to-many
 like world lorebooks, each independently versioned and independently
-hideable via the same PIN-lock as characters/personas/lorebooks. Split out
+hideable via the same PIN-lock as characters/lorebooks. Split out
 from what used to be two fixed, single-slot `CharacterField`s (`scenario`
 and `greeting`) so a character's permanent traits (personality/dialogue)
 never have to be duplicated onto a new character just to give it a different
@@ -699,7 +780,7 @@ deleting one never touches the library.
 `Library` snapshot (`assistantLibrary.ts`, rebuilt per tool call, not cached) and returns text for the model. The two `propose_*`
 tools return a *draft*, stored as a pending row in `assistant_proposals`; only `assistant:applyProposal` (the user's click) calls
 `assistantApply.ts`, which goes through the same service methods the editors use (`duplicateVersion` + `updateVersionContent` for
-character/persona text, `createVersion`/`createGreetingVersion` for scenarios), in one transaction. So "overriding" always means
+character text, `createVersion`/`createGreetingVersion` for scenarios), in one transaction. So "overriding" always means
 a new version -- the active version tracks the latest and the old text stays in history. A failed apply (limit, target deleted,
 hidden while locked) is recorded on the proposal as `failed` with the reason and can be retried. Do not add a tool that writes.
 
@@ -762,20 +843,20 @@ every turn. Not ported from KVGenius -- it never built one.
 
 Two scopes share `lorebook_entries` but mean different things in the prompt.
 **World** books are shared setting material, many-to-many with characters via
-`character_lorebooks` *and*, separately, with personas via `persona_lorebooks`,
-injected as common knowledge. **Personal** books hold one character's (or
-persona's) private history, owned outright by that character/persona, injected
+`character_lorebooks`,
+injected as common knowledge. **Personal** books hold one character's
+private history, owned outright by that character, injected
 as things *that character* remembers and explicitly not common knowledge -- a
 model told "the mutiny happened" as world fact lets anyone reference it,
 whereas "you remember the mutiny" keeps it in the character's head. Personal
-books refuse to be attached elsewhere, and are edited on the character/persona
+books refuse to be attached elsewhere, and are edited on the character
 page rather than beside the shared books, so private history never looks
 attachable.
 
-Character and persona world-book attachments are independent lists. A book
-attached only to the persona reaches "Suggest reply" (`getEntriesForPersonaWithWorldBooks`)
-but not the character's normal reply (`getEntriesForCharacter`) -- attach it to
-both to give the character access too.
+When the user plays a character, a normal reply gets only that character's *personal* book
+(`getPersonalEntriesForCharacter`, in the persona-lore section); its world books reach only "Suggest reply"
+(`getEntriesForCharacter`). Attach a world book to the AI's character to give the reply access too.
+(`persona_lorebooks` and `lorebooks.owner_persona_id` are legacy, see "One character type".)
 
 Entry text is versioned exactly like character fields, including the rule that
 **active always tracks the latest version** -- there is no "activate an older
@@ -840,7 +921,7 @@ password is unrecoverable by design: no escrow, no reset.
 - This protects data at rest only. Prompts still reach Ollama in plaintext, and
   Chatterbox's own `reference_audio/` folder is outside the app's control.
 
-**Hidden items** (characters, personas, world books, scenarios) are a **privacy
+**Hidden items** (characters, groups, world books, scenarios) are a **privacy
 screen only**: `is_hidden` plus a PIN, no cryptography. `SecurityService` is
 just a scrypt-hashed PIN and an in-memory unlocked flag (reset every launch);
 main-process handlers filter hidden rows while locked, and hiding/unhiding

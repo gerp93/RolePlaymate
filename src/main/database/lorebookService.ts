@@ -19,7 +19,6 @@ const BOOK_COLUMNS = `
   description,
   scope,
   owner_character_id as ownerCharacterId,
-  owner_persona_id as ownerPersonaId,
   image,
   is_hidden as isHidden,
   created_at as createdAt,
@@ -34,7 +33,6 @@ const BOOK_COLUMNS_QUALIFIED = `
   b.description,
   b.scope,
   b.owner_character_id as ownerCharacterId,
-  b.owner_persona_id as ownerPersonaId,
   b.image,
   b.is_hidden as isHidden,
   b.created_at as createdAt,
@@ -112,7 +110,6 @@ export class LorebookService {
       description,
       scope: row.scope as LorebookScope,
       ownerCharacterId: (row.ownerCharacterId as string | null) ?? null,
-      ownerPersonaId: (row.ownerPersonaId as string | null) ?? null,
       image: (row.image as string | null) ?? null,
       isHidden: !!row.isHidden,
       createdAt: row.createdAt as string,
@@ -138,16 +135,16 @@ export class LorebookService {
   /** New books are never created hidden, so nothing here ever needs to encrypt. */
   createBook(input: CreateLorebookInput): Lorebook {
     const scope = input.scope ?? 'world';
-    if (scope === 'personal' && !input.ownerCharacterId && !input.ownerPersonaId) {
-      throw new Error('A personal lorebook must name the character or persona it belongs to');
+    if (scope === 'personal' && !input.ownerCharacterId) {
+      throw new Error('A personal lorebook must name the character it belongs to');
     }
 
     const id = uuidv4();
     const now = new Date().toISOString();
     this.db
       .prepare(
-        `INSERT INTO lorebooks (id, name, description, scope, owner_character_id, owner_persona_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO lorebooks (id, name, description, scope, owner_character_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -155,7 +152,6 @@ export class LorebookService {
         input.description ?? null,
         scope,
         scope === 'personal' ? (input.ownerCharacterId ?? null) : null,
-        scope === 'personal' ? (input.ownerPersonaId ?? null) : null,
         now,
         now
       );
@@ -257,24 +253,6 @@ export class LorebookService {
     });
   }
 
-  /** A persona's own private history book -- the persona equivalent of getOrCreatePersonalBook. */
-  getOrCreatePersonalBookForPersona(personaId: string, personaName: string): Lorebook {
-    const row = this.db
-      .prepare(
-        `SELECT ${BOOK_COLUMNS} FROM lorebooks WHERE scope = 'personal' AND owner_persona_id = ?`
-      )
-      .get(personaId);
-    if (row) return this.rowToBook(row);
-
-    return this.createBook({
-      name: `${personaName}'s history`,
-      scope: 'personal',
-      ownerPersonaId: personaId,
-    });
-  }
-
-  // --- Attachment ----------------------------------------------------------------------
-
   /** World books attached to a character, plus its personal book when one exists. */
   getBooksForCharacter(characterId: string): { world: Lorebook[]; personal: Lorebook | null } {
     const world = this.db
@@ -316,50 +294,6 @@ export class LorebookService {
     this.db
       .prepare(`DELETE FROM character_lorebooks WHERE character_id = ? AND lorebook_id = ?`)
       .run(characterId, lorebookId);
-  }
-
-  /** World books attached to a persona, plus its personal book when one exists -- the persona
-   * equivalent of getBooksForCharacter. */
-  getBooksForPersona(personaId: string): { world: Lorebook[]; personal: Lorebook | null } {
-    const world = this.db
-      .prepare(
-        `SELECT ${BOOK_COLUMNS_QUALIFIED} FROM lorebooks b
-         JOIN persona_lorebooks pl ON pl.lorebook_id = b.id
-         WHERE pl.persona_id = ? AND b.scope = 'world'
-         ORDER BY b.name`
-      )
-      .all(personaId)
-      .map((r) => this.rowToBook(r));
-
-    const personalRow = this.db
-      .prepare(
-        `SELECT ${BOOK_COLUMNS} FROM lorebooks WHERE scope = 'personal' AND owner_persona_id = ?`
-      )
-      .get(personaId);
-
-    return { world, personal: personalRow ? this.rowToBook(personalRow) : null };
-  }
-
-  /** The persona equivalent of attachBook -- only reaches "Suggest reply", not a character's
-   * normal reply (see persona_lorebooks' schema comment). */
-  attachBookForPersona(personaId: string, lorebookId: string): void {
-    const book = this.getBook(lorebookId);
-    if (!book) throw new Error(`Lorebook with id ${lorebookId} not found`);
-    if (book.scope === 'personal') {
-      throw new Error('Personal lorebooks belong to their persona and cannot be attached');
-    }
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO persona_lorebooks (persona_id, lorebook_id, created_at)
-         VALUES (?, ?, ?)`
-      )
-      .run(personaId, lorebookId, new Date().toISOString());
-  }
-
-  detachBookForPersona(personaId: string, lorebookId: string): void {
-    this.db
-      .prepare(`DELETE FROM persona_lorebooks WHERE persona_id = ? AND lorebook_id = ?`)
-      .run(personaId, lorebookId);
   }
 
   // --- Entries -------------------------------------------------------------------------
@@ -644,102 +578,23 @@ export class LorebookService {
   }
 
   /**
-   * Enabled entries from the persona's own personal book only -- excludes persona_lorebooks.
-   * Feeds a character's normal reply. Use getEntriesForPersonaWithWorldBooks for "Suggest
-   * reply", the one place persona-attached world lore should surface.
+   * Enabled entries from the character's own personal book only -- no attached world books.
+   * Feeds the persona section of a reply when the user plays this character: what the played
+   * character remembers. "Suggest reply" uses getEntriesForCharacter (world books too).
    */
-  getEntriesForPersona(personaId: string): EntryWithContent[] {
-    const rows = this.db
-      .prepare(
-        `SELECT
-           e.id, e.lorebook_id as lorebookId, e.title, e.keys, e.enabled,
-           e.always_on as alwaysOn, e.priority,
-           e.created_at as createdAt, e.updated_at as updatedAt,
-           v.content as activeContent,
-           b.id as bookId, b.name as bookName, b.description as bookDescription,
-           b.scope as bookScope, b.owner_persona_id as bookOwnerPersonaId,
-           b.is_hidden as bookIsHidden,
-           b.created_at as bookCreatedAt, b.updated_at as bookUpdatedAt
-         FROM lorebook_entries e
-         JOIN lorebooks b ON b.id = e.lorebook_id
-         LEFT JOIN lorebook_entry_versions v ON v.entry_id = e.id AND v.is_active = 1
-         WHERE e.enabled = 1 AND b.scope = 'personal' AND b.owner_persona_id = ?
-         ORDER BY e.priority DESC, e.title`
-      )
-      .all(personaId);
-
-    return rows.map((row) => {
-      return {
-        entry: rowToEntry(row),
-        book: this.rowToBook({
-          id: row.bookId,
-          name: row.bookName,
-          description: row.bookDescription,
-          scope: row.bookScope,
-          ownerPersonaId: row.bookOwnerPersonaId,
-          isHidden: row.bookIsHidden,
-          createdAt: row.bookCreatedAt,
-          updatedAt: row.bookUpdatedAt,
-        }),
-        content: (row.activeContent as string | null) ?? '',
-      };
-    });
+  getPersonalEntriesForCharacter(characterId: string): EntryWithContent[] {
+    return this.getEntriesForCharacter(characterId).filter(
+      (e) => e.book.scope === 'personal' && e.book.ownerCharacterId === characterId
+    );
   }
 
   /**
-   * Enabled entries from the persona's attached world books plus its personal book -- the
-   * persona equivalent of getEntriesForCharacter. Used only by "Suggest reply", not a
-   * character's normal reply.
+   * World-book attachments plus personal books, keyed by the character that brings them into a
+   * conversation (as the AI's character or as the one the user plays). Used by chat retention to
+   * match lore filters.
    */
-  getEntriesForPersonaWithWorldBooks(personaId: string): EntryWithContent[] {
-    const rows = this.db
-      .prepare(
-        `SELECT
-           e.id, e.lorebook_id as lorebookId, e.title, e.keys, e.enabled,
-           e.always_on as alwaysOn, e.priority,
-           e.created_at as createdAt, e.updated_at as updatedAt,
-           v.content as activeContent,
-           b.id as bookId, b.name as bookName, b.description as bookDescription,
-           b.scope as bookScope, b.owner_persona_id as bookOwnerPersonaId,
-           b.is_hidden as bookIsHidden,
-           b.created_at as bookCreatedAt, b.updated_at as bookUpdatedAt
-         FROM lorebook_entries e
-         JOIN lorebooks b ON b.id = e.lorebook_id
-         LEFT JOIN lorebook_entry_versions v ON v.entry_id = e.id AND v.is_active = 1
-         WHERE e.enabled = 1
-           AND (
-             b.id IN (SELECT lorebook_id FROM persona_lorebooks WHERE persona_id = ?)
-             OR (b.scope = 'personal' AND b.owner_persona_id = ?)
-           )
-         ORDER BY e.priority DESC, e.title`
-      )
-      .all(personaId, personaId);
-
-    return rows.map((row) => {
-      return {
-        entry: rowToEntry(row),
-        book: this.rowToBook({
-          id: row.bookId,
-          name: row.bookName,
-          description: row.bookDescription,
-          scope: row.bookScope,
-          ownerPersonaId: row.bookOwnerPersonaId,
-          isHidden: row.bookIsHidden,
-          createdAt: row.bookCreatedAt,
-          updatedAt: row.bookUpdatedAt,
-        }),
-        content: (row.activeContent as string | null) ?? '',
-      };
-    });
-  }
-
-  /**
-   * World-book attachments plus personal books, keyed by the character or persona that
-   * brings them into a conversation. Used by chat retention to match lore filters.
-   */
-  listLorebookIdsByOwner(): { byCharacterId: Record<string, string[]>; byPersonaId: Record<string, string[]> } {
+  listLorebookIdsByOwner(): { byCharacterId: Record<string, string[]> } {
     const byCharacterId: Record<string, string[]> = {};
-    const byPersonaId: Record<string, string[]> = {};
     const add = (map: Record<string, string[]>, ownerId: string, lorebookId: string) => {
       const list = map[ownerId] ?? (map[ownerId] = []);
       if (!list.includes(lorebookId)) list.push(lorebookId);
@@ -750,11 +605,6 @@ export class LorebookService {
       .all() as { ownerId: string; lorebookId: string }[];
     for (const row of characterWorld) add(byCharacterId, row.ownerId, row.lorebookId);
 
-    const personaWorld = this.db
-      .prepare(`SELECT persona_id as ownerId, lorebook_id as lorebookId FROM persona_lorebooks`)
-      .all() as { ownerId: string; lorebookId: string }[];
-    for (const row of personaWorld) add(byPersonaId, row.ownerId, row.lorebookId);
-
     const characterPersonal = this.db
       .prepare(
         `SELECT owner_character_id as ownerId, id as lorebookId
@@ -763,14 +613,6 @@ export class LorebookService {
       .all() as { ownerId: string; lorebookId: string }[];
     for (const row of characterPersonal) add(byCharacterId, row.ownerId, row.lorebookId);
 
-    const personaPersonal = this.db
-      .prepare(
-        `SELECT owner_persona_id as ownerId, id as lorebookId
-         FROM lorebooks WHERE scope = 'personal' AND owner_persona_id IS NOT NULL`
-      )
-      .all() as { ownerId: string; lorebookId: string }[];
-    for (const row of personaPersonal) add(byPersonaId, row.ownerId, row.lorebookId);
-
-    return { byCharacterId, byPersonaId };
+    return { byCharacterId };
   }
 }

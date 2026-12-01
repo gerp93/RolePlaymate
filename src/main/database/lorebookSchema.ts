@@ -55,9 +55,8 @@ export const LOREBOOK_DDL = `
 
   CREATE INDEX IF NOT EXISTS idx_character_lorebooks_book ON character_lorebooks(lorebook_id);
 
-  -- World books only, mirroring character_lorebooks. Invisible to the character: only
-  -- getEntriesForCharacter feeds a normal reply, so this only reaches "Suggest reply" (via
-  -- getEntriesForPersonaWithWorldBooks). A book in both tables is just visible in both places.
+  -- LEGACY, unused: personas became characters (characterMerge.ts copied these rows into
+  -- character_lorebooks). Kept, unread, so nothing is lost; it is no longer written.
   CREATE TABLE IF NOT EXISTS persona_lorebooks (
     persona_id TEXT NOT NULL REFERENCES user_personas(id) ON DELETE CASCADE,
     lorebook_id TEXT NOT NULL REFERENCES lorebooks(id) ON DELETE CASCADE,

@@ -2,7 +2,6 @@ import { MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Message, MessageVariant, isDirectionsOnly, ttsPathForMessage } from '../../../shared/types/message';
 import { ChatDebugInfo } from '../../../shared/types/chat';
 import { CharacterImage } from '../../../shared/types/characterImage';
-import { PersonaImage } from '../../../shared/types/personaImage';
 import { ImageCrop, ImageCropOwner } from '../../../shared/types/imageCrop';
 import { resolveCoverImage } from '../../utils/avatarImage';
 import { toImageUrl } from '../../utils/imageUrl';
@@ -81,7 +80,8 @@ interface Props {
   characterName: string;
   personaName: string;
   characterImages: CharacterImage[];
-  personaImages: PersonaImage[];
+  /** The gallery of the character the user plays (user-side avatars). */
+  personaImages: CharacterImage[];
   /** Group conversations only: every character's gallery keyed by id, so each line gets its own
    * speaker's avatar (name comes from the message's stored speakerName). Omitted in a
    * one-character chat, where `characterImages` is the one speaker's. */
@@ -186,7 +186,7 @@ export default function MessageList({
   const personaAvatar: AvatarInfo = {
     url: personaAvatarImage ? toImageUrl(personaAvatarImage.path) : null,
     imageId: personaAvatarImage?.id ?? null,
-    imageOwner: 'persona',
+    imageOwner: 'character',
     crop: personaAvatarImage ? avatarCrops[personaAvatarImage.id]?.chatAvatar : undefined,
   };
   // In a group each reply carries its own speaker; everywhere else (and for a line whose speaker

@@ -212,9 +212,10 @@ export class AutomationRunner {
     if (this.chat.isGenerating(conversation.id)) {
       throw new Error('A reply is being generated in this conversation. Wait for it to finish.');
     }
-    const persona = this.conversations.getPersona(request.personaId);
-    if (!persona) throw new Error('Pick a persona for the user side first.');
+    const persona = this.conversations.getPlayedCharacter(request.personaId);
+    if (!persona) throw new Error('Pick who you play (the user side) first.');
     const characterId = conversation.characterId;
+    if (persona.id === characterId) throw new Error('The user side must be a different character from the one the AI plays.');
     const scenario = conversation.scenarioId ? this.scenarios.getScenario(conversation.scenarioId) : null;
     const characterName = this.characters.getCharacterById(characterId)?.name;
     if (!characterName) throw new Error('Character not found.');
@@ -292,8 +293,9 @@ export class AutomationRunner {
 
     const character = this.characters.getCharacterById(request.characterId);
     if (!character) throw new Error('Pick a character first.');
-    const persona = this.conversations.getPersona(request.personaId);
-    if (!persona) throw new Error('Pick a persona first.');
+    const persona = this.conversations.getPlayedCharacter(request.personaId);
+    if (!persona) throw new Error('Pick who you play first.');
+    if (persona.id === character.id) throw new Error('The user side must be a different character from the one the AI plays.');
     const scenario = request.scenarioId ? this.scenarios.getScenario(request.scenarioId) : null;
 
     const summary = this.runs.createBenchmark({
@@ -359,7 +361,7 @@ export class AutomationRunner {
         try {
           const conversation = this.createConversation({
             characterId,
-            userPersonaId: personaId,
+            userCharacterId: personaId,
             scenarioId: scenarioId ?? undefined,
             model,
             title: `Speed test: ${model}`,

@@ -10,7 +10,7 @@ interface Props {
   after?: React.ReactNode;
 }
 
-/** Search-by-name + sort controls shared by the Characters/Personas/World Books grids. */
+/** Search-by-name + sort controls shared by the Characters/Groups/World Books grids. */
 export default function LibraryFilterBar({ search, onSearchChange, sort, onSortChange, placeholder, after }: Props) {
   return (
     <div className="library-filter-bar">

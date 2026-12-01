@@ -20,7 +20,7 @@ import {
   ProposalField,
 } from '../../shared/types/assistant';
 import type { OllamaToolDefinition } from './ollamaClient';
-import type { Library, LibBook, LibCharacter, LibPersona, LibScenario } from './assistantLibrary';
+import type { Library, LibBook, LibCharacter, LibScenario } from './assistantLibrary';
 import {
   clip,
   contentWords,
@@ -61,7 +61,6 @@ const SIMILAR_RESULTS = 15;
 const FIELD_LIMIT: Record<ProposalField, number> = {
   personality: FIELD_LIMITS.proseContent,
   dialogue: FIELD_LIMITS.proseContent,
-  background: FIELD_LIMITS.proseContent,
   content: FIELD_LIMITS.scenarioContent,
   greeting: FIELD_LIMITS.greeting,
 };
@@ -73,7 +72,7 @@ export const ASSISTANT_TOOLS: OllamaToolDefinition[] = [
     {
       kind: {
         type: 'string',
-        enum: ['all', 'characters', 'personas', 'scenarios', 'groups', 'books'],
+        enum: ['all', 'characters', 'scenarios', 'groups', 'books'],
         description: 'Which part of the library to list. Defaults to all.',
       },
     },
@@ -81,9 +80,9 @@ export const ASSISTANT_TOOLS: OllamaToolDefinition[] = [
   ),
   tool(
     'read_item',
-    'Read one item in full: a character (personality, example dialogue, scenarios), a persona (background), a scenario (text and opening greeting), a group, or a lorebook (its entries). Always read an item before proposing a change to it.',
+    'Read one item in full: a character (personality & background, example dialogue, scenarios), a scenario (text and opening greeting), a group, or a lorebook (its entries). Always read an item before proposing a change to it.',
     {
-      kind: { type: 'string', enum: ['character', 'persona', 'scenario', 'group', 'book'] },
+      kind: { type: 'string', enum: ['character', 'scenario', 'group', 'book'] },
       name: { type: 'string', description: 'The item\'s name (or id).' },
       owner: { type: 'string', description: 'For a scenario that shares its name with another: the character or group it belongs to.' },
     },
@@ -99,7 +98,7 @@ export const ASSISTANT_TOOLS: OllamaToolDefinition[] = [
     'find_similar',
     'Find items whose text overlaps heavily (possible duplicates or near-copies). With a name, compares that item to the rest of its kind; without one, checks every pair. This compares shared vocabulary, so it finds copies, not paraphrases -- read the candidates to judge.',
     {
-      kind: { type: 'string', enum: ['characters', 'personas', 'scenarios', 'books'], description: 'Required when no name is given.' },
+      kind: { type: 'string', enum: ['characters', 'scenarios', 'books'], description: 'Required when no name is given.' },
       name: { type: 'string', description: 'Compare this one item against the others of its kind.' },
       threshold: { type: 'number', description: 'Minimum overlap 0.1-0.9 (default 0.3). Lower finds more.' },
     },
@@ -107,11 +106,11 @@ export const ASSISTANT_TOOLS: OllamaToolDefinition[] = [
   ),
   tool(
     'propose_new_version',
-    'Propose new text for one field of an EXISTING character, persona or scenario. The user reviews a diff and decides; if applied it becomes a new version and the old text stays in the version history. Give the COMPLETE new text of the field, not a patch. Fields: character -> personality, dialogue; persona -> background; scenario -> content, greeting.',
+    'Propose new text for one field of an EXISTING character or scenario. The user reviews a diff and decides; if applied it becomes a new version and the old text stays in the version history. Give the COMPLETE new text of the field, not a patch. Fields: character -> personality, dialogue; scenario -> content, greeting.',
     {
-      entity: { type: 'string', enum: ['character', 'persona', 'scenario'] },
+      entity: { type: 'string', enum: ['character', 'scenario'] },
       name: { type: 'string', description: 'Name (or id) of the item to change.' },
-      field: { type: 'string', enum: ['personality', 'dialogue', 'background', 'content', 'greeting'] },
+      field: { type: 'string', enum: ['personality', 'dialogue', 'content', 'greeting'] },
       content: { type: 'string', description: 'The complete new text for that field.' },
       owner: { type: 'string', description: 'For a scenario: the character or group it belongs to, if the name alone is ambiguous.' },
       summary: { type: 'string', description: 'One short line: what changed and why.' },
@@ -120,14 +119,13 @@ export const ASSISTANT_TOOLS: OllamaToolDefinition[] = [
   ),
   tool(
     'propose_create',
-    'Propose a NEW character, persona or scenario. The user reviews it and decides. A scenario must name the character or group it belongs to. Fill the text fields that fit the entity: character -> personality, dialogue; persona -> background; scenario -> content, greeting.',
+    'Propose a NEW character or scenario. The user reviews it and decides. A scenario must name the character or group it belongs to. Fill the text fields that fit the entity: character -> personality, dialogue; scenario -> content, greeting.',
     {
-      entity: { type: 'string', enum: ['character', 'persona', 'scenario'] },
+      entity: { type: 'string', enum: ['character', 'scenario'] },
       name: { type: 'string' },
       description: { type: 'string', description: 'A short blurb (one or two sentences).' },
       personality: { type: 'string' },
       dialogue: { type: 'string' },
-      background: { type: 'string' },
       content: { type: 'string', description: 'Scenario text: the setting and situation.' },
       greeting: { type: 'string', description: 'Scenario opening greeting: the first message the character sends.' },
       owner: { type: 'string', description: 'Scenarios only: the character or group this scenario belongs to.' },
@@ -171,7 +169,7 @@ function fail(message: string): ToolOutcome {
   return { text: `Error: ${message}`, isError: true };
 }
 
-const ENTITIES: ProposalEntity[] = ['character', 'persona', 'scenario'];
+const ENTITIES: ProposalEntity[] = ['character', 'scenario'];
 
 // --- dispatch ---------------------------------------------------------------------------------
 
@@ -224,15 +222,6 @@ function listLibrary(args: Record<string, unknown>, lib: Library): ToolOutcome {
         more
     );
   }
-  if (kind === 'all' || kind === 'personas') {
-    const { shown, more } = capped(lib.personas);
-    shown.forEach((p) => mark(p.hidden));
-    sections.push(
-      `PERSONAS (${lib.personas.length}):\n` +
-        (shown.map((p) => `- ${p.name} -- ${oneLine(p.description) || '(no description)'}`).join('\n') || '(none)') +
-        more
-    );
-  }
   if (kind === 'all' || kind === 'scenarios') {
     const { shown, more } = capped(lib.scenarios);
     shown.forEach((s) => mark(s.hidden));
@@ -262,7 +251,7 @@ function listLibrary(args: Record<string, unknown>, lib: Library): ToolOutcome {
         more
     );
   }
-  if (sections.length === 0) return fail(`Unknown kind "${kind}". Use all, characters, personas, scenarios, groups or books.`);
+  if (sections.length === 0) return fail(`Unknown kind "${kind}". Use all, characters, scenarios, groups or books.`);
   return { text: sections.join('\n\n'), touchedHidden };
 }
 
@@ -278,11 +267,6 @@ function readItem(args: Record<string, unknown>, lib: Library): ToolOutcome {
       const found = resolveOne(lib.characters, name, (c) => c.name, (c) => c.id, 'character');
       if ('error' in found) return fail(found.error);
       return { text: renderCharacter(found.item, lib), touchedHidden: found.item.hidden || undefined };
-    }
-    case 'persona': {
-      const found = resolveOne(lib.personas, name, (p) => p.name, (p) => p.id, 'persona');
-      if ('error' in found) return fail(found.error);
-      return { text: renderPersona(found.item), touchedHidden: found.item.hidden || undefined };
     }
     case 'scenario': {
       const found = resolveScenario(lib, name, owner);
@@ -308,7 +292,7 @@ function readItem(args: Record<string, unknown>, lib: Library): ToolOutcome {
       return { text: renderBook(found.item), touchedHidden: found.item.hidden || undefined };
     }
     default:
-      return fail('kind must be one of: character, persona, scenario, group, book.');
+      return fail('kind must be one of: character, scenario, group, book.');
   }
 }
 
@@ -318,19 +302,11 @@ function renderCharacter(c: LibCharacter, lib: Library): string {
   return [
     `CHARACTER: ${c.name}${c.isQuick ? ' [quick character]' : ''}`,
     `Description: ${c.description || '(none)'}`,
-    `Personality (${c.personality.length} chars):\n${c.personality || '(empty)'}`,
+    `Personality & background (${c.personality.length} chars):\n${c.personality || '(empty)'}`,
     `Example dialogue (${c.dialogue.length} chars):\n${c.dialogue || '(empty)'}`,
     `Scenarios (${scenarios.length}):\n${scenarios.map((s) => `- ${s.name} -- ${oneLine(s.description)}`).join('\n') || '(none)'}`,
     `World books attached: ${c.worldBooks.join(', ') || '(none)'}`,
     `In groups: ${groups.map((g) => g.name).join(', ') || '(none)'}`,
-  ].join('\n');
-}
-
-function renderPersona(p: LibPersona): string {
-  return [
-    `PERSONA: ${p.name}`,
-    `Description: ${p.description || '(none)'}`,
-    `Background (${p.background.length} chars):\n${p.background || '(empty)'}`,
   ].join('\n');
 }
 
@@ -380,10 +356,6 @@ function searchDocs(lib: Library): SearchDoc[] {
     for (const [field, body] of [['description', c.description], ['personality', c.personality], ['dialogue', c.dialogue]] as const) {
       docs.push({ label: `character "${c.name}"`, field, text: `${c.name} ${body}`, hidden: c.hidden });
     }
-  }
-  for (const p of lib.personas) {
-    docs.push({ label: `persona "${p.name}"`, field: 'description', text: `${p.name} ${p.description}`, hidden: p.hidden });
-    docs.push({ label: `persona "${p.name}"`, field: 'background', text: `${p.name} ${p.background}`, hidden: p.hidden });
   }
   for (const s of lib.scenarios) {
     const label = `scenario "${s.name}" (${s.ownerName})`;
@@ -455,8 +427,6 @@ function similarItems(lib: Library, kind: string): SimilarItem[] {
   switch (kind) {
     case 'characters':
       return lib.characters.map((c) => make(c.id, 'character', c.name, null, `${c.description} ${c.personality} ${c.dialogue}`, c.hidden));
-    case 'personas':
-      return lib.personas.map((p) => make(p.id, 'persona', p.name, null, `${p.description} ${p.background}`, p.hidden));
     case 'scenarios':
       return lib.scenarios.map((s) => make(s.id, 'scenario', s.name, s.ownerName, `${s.description} ${s.content} ${s.greeting}`, s.hidden));
     case 'books':
@@ -468,7 +438,6 @@ function similarItems(lib: Library, kind: string): SimilarItem[] {
 
 const KIND_OF_SINGULAR: Record<string, string> = {
   character: 'characters',
-  persona: 'personas',
   scenario: 'scenarios',
   lorebook: 'books',
 };
@@ -492,7 +461,7 @@ function findSimilar(args: Record<string, unknown>, lib: Library): ToolOutcome {
   };
 
   if (name) {
-    const kinds = kindArg ? [kindArg] : ['characters', 'personas', 'scenarios', 'books'];
+    const kinds = kindArg ? [kindArg] : ['characters', 'scenarios', 'books'];
     const everything = kinds.flatMap((k) => similarItems(lib, k));
     const found = resolveOne(everything, name, (i) => i.name, (i) => i.id, 'item');
     if ('error' in found) return fail(found.error);
@@ -501,8 +470,8 @@ function findSimilar(args: Record<string, unknown>, lib: Library): ToolOutcome {
       if (other.id !== target.id) compare(target, other);
     }
   } else {
-    if (!kindArg || !['characters', 'personas', 'scenarios', 'books'].includes(kindArg)) {
-      return fail('Give a kind (characters, personas, scenarios or books), or the name of one item to compare.');
+    if (!kindArg || !['characters', 'scenarios', 'books'].includes(kindArg)) {
+      return fail('Give a kind (characters, scenarios or books), or the name of one item to compare.');
     }
     const items = similarItems(lib, kindArg);
     for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) compare(items[i], items[j]);
@@ -528,7 +497,7 @@ function parseEntity(args: Record<string, unknown>): ProposalEntity | { error: s
   const entity = text(args, 'entity');
   return ENTITIES.includes(entity as ProposalEntity)
     ? (entity as ProposalEntity)
-    : { error: 'entity must be one of: character, persona, scenario.' };
+    : { error: 'entity must be one of: character, scenario.' };
 }
 
 function proposeNewVersion(args: Record<string, unknown>, lib: Library): ToolOutcome {
@@ -558,11 +527,6 @@ function proposeNewVersion(args: Record<string, unknown>, lib: Library): ToolOut
     if ('error' in found) return fail(found.error);
     ({ id: entityId, name: entityName, hidden } = found.item);
     before = field === 'personality' ? found.item.personality : found.item.dialogue;
-  } else if (entity === 'persona') {
-    const found = resolveOne(lib.personas, name, (p) => p.name, (p) => p.id, 'persona');
-    if ('error' in found) return fail(found.error);
-    ({ id: entityId, name: entityName, hidden } = found.item);
-    before = found.item.background;
   } else {
     const found = resolveScenario(lib, name, text(args, 'owner'));
     if ('error' in found) return fail(found.error);
@@ -593,7 +557,7 @@ function proposeCreate(args: Record<string, unknown>, lib: Library): ToolOutcome
   if (description.length > FIELD_LIMITS.short) return fail(`The description is limited to ${FIELD_LIMITS.short} characters; shorten it.`);
 
   const fields: Partial<Record<ProposalField, string>> = {};
-  const allFields: ProposalField[] = ['personality', 'dialogue', 'background', 'content', 'greeting'];
+  const allFields: ProposalField[] = ['personality', 'dialogue', 'content', 'greeting'];
   for (const field of allFields) {
     const value = prose(args, field);
     if (value === undefined) continue;
@@ -613,10 +577,6 @@ function proposeCreate(args: Record<string, unknown>, lib: Library): ToolOutcome
   if (entity === 'character') {
     if (lib.characters.some((c) => c.name.toLowerCase() === lower)) {
       return fail(`A character named "${name}" already exists. Read it and use propose_new_version, or choose a different name.`);
-    }
-  } else if (entity === 'persona') {
-    if (lib.personas.some((p) => p.name.toLowerCase() === lower)) {
-      return fail(`A persona named "${name}" already exists (persona names must be unique). Choose a different name or use propose_new_version.`);
     }
   } else {
     const owner = text(args, 'owner');

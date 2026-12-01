@@ -12,7 +12,7 @@ interface LorebookJsonImportProps {
 
 /**
  * "Import from JSON…" plus the copy-sample/show-sample controls, shared by WorldBookList (new
- * book) and Personal/PersonaHistoryPanel (entries into an existing book) -- only the sample
+ * book) and the personal history panel (entries into an existing book) -- only the sample
  * shape and the import handler differ between the two.
  */
 export default function LorebookJsonImport({ importing, onImport, sample, prepend }: LorebookJsonImportProps) {

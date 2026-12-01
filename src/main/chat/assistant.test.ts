@@ -11,7 +11,6 @@ import { CharacterService } from '../database/characterService';
 import { CharacterFieldService } from '../database/characterFieldService';
 import { FieldVersionService } from '../database/fieldVersionService';
 import { ConversationService } from '../database/conversationService';
-import { PersonaFieldVersionService } from '../database/personaFieldVersionService';
 import { ScenarioService } from '../database/scenarioService';
 import { GroupService } from '../database/groupService';
 import { LorebookService } from '../database/lorebookService';
@@ -73,7 +72,6 @@ function library(): Library {
       { id: 'c3', name: 'Mira', description: 'Botanist', personality: 'A gentle botanist tending orchids in a glass observatory above the clouds.', dialogue: '', hidden: false, isQuick: false, worldBooks: [] },
       { id: 'c4', name: 'Secret', description: 'Hidden one', personality: 'Private material.', dialogue: '', hidden: true, isQuick: false, worldBooks: [] },
     ],
-    personas: [{ id: 'p1', name: 'Alex', description: 'Salvager', background: 'Grew up on a mining colony.', hidden: false }],
     scenarios: [
       { id: 's1', name: 'Night run', description: 'A cargo run', content: 'Fog on the harbour.', greeting: '"You are late."', ownerKind: 'character', ownerId: 'c1', ownerName: 'Ada Vance', hidden: false },
     ],
@@ -145,8 +143,8 @@ test('propose_new_version records a proposal with the current text as "before", 
 
 test('propose_new_version rejects a wrong field, an over-long text, an identical text and an ambiguous name', () => {
   const lib = library();
-  const wrongField = executeTool('propose_new_version', { entity: 'persona', name: 'Alex', field: 'personality', content: 'x' }, lib);
-  assert.ok(wrongField.isError && wrongField.text.includes('background'));
+  const wrongField = executeTool('propose_new_version', { entity: 'scenario', name: 'Night run', field: 'personality', content: 'x' }, lib);
+  assert.ok(wrongField.isError && wrongField.text.includes('greeting'));
   const tooLong = executeTool('propose_new_version', { entity: 'character', name: 'Mira', field: 'personality', content: 'x'.repeat(5001) }, lib);
   assert.ok(tooLong.isError && tooLong.text.includes('5,000'));
   const same = executeTool('propose_new_version', { entity: 'character', name: 'Mira', field: 'personality', content: lib.characters[2].personality }, lib);
@@ -164,9 +162,9 @@ test('propose_create validates owner, field names and duplicates', () => {
 
   assert.ok(executeTool('propose_create', { entity: 'scenario', name: 'Orphan' }, lib).text.includes('give owner'));
   assert.ok(executeTool('propose_create', { entity: 'scenario', name: 'X', owner: 'Nobody' }, lib).isError);
-  assert.ok(executeTool('propose_create', { entity: 'persona', name: 'Alex' }, lib).text.includes('already exists'));
   assert.ok(executeTool('propose_create', { entity: 'character', name: 'mira' }, lib).text.includes('already exists'));
-  assert.ok(executeTool('propose_create', { entity: 'persona', name: 'Zed', personality: 'x' }, lib).text.includes('Remove "personality"'));
+  assert.ok(executeTool('propose_create', { entity: 'scenario', name: 'Zed', owner: 'Mira', personality: 'x' }, lib).text.includes('Remove "personality"'));
+  assert.ok(executeTool('propose_create', { entity: 'persona', name: 'Zed' }, lib).isError, 'personas are characters now');
 });
 
 test('update_notes returns the notes for the manager to store', () => {
@@ -182,7 +180,7 @@ test('the system prompt states the real limits and the index never names hidden 
   assert.ok(prompt.includes('Second person, present tense.') && prompt.includes('Noir.'));
   assert.ok(prompt.includes('Mira'));
   assert.ok(!renderLibraryIndex(library()).includes('Secret'));
-  assert.equal(renderLibraryIndex({ characters: [], personas: [], scenarios: [], groups: [], books: [] }), 'The library is empty.');
+  assert.equal(renderLibraryIndex({ characters: [], scenarios: [], groups: [], books: [] }), 'The library is empty.');
 });
 
 function msg(seq: number, role: AssistantMessage['role'], content: string, extra: Partial<AssistantMessage> = {}): AssistantMessage {
@@ -220,15 +218,13 @@ function withLibrary(run: (s: LibraryServices, assistant: AssistantService) => v
   const db = initDatabase(path.join(dir, 'test.db'));
   const security = new SecurityService(db);
   const fieldVersions = new FieldVersionService(db);
-  const personaVersions = new PersonaFieldVersionService(db);
   const services: LibraryServices = {
     db,
     security,
     fieldVersions,
-    personaVersions,
     characters: new CharacterService(db, security),
     fields: new CharacterFieldService(db),
-    conversations: new ConversationService(db, security, personaVersions),
+    conversations: new ConversationService(db, security),
     scenarios: new ScenarioService(db, security),
     groups: new GroupService(db, security),
     lorebooks: new LorebookService(db, security),
@@ -289,13 +285,8 @@ test('applying a new version adds to the history, keeps the old text, and makes 
     assert.equal(loadLibrary(s).characters[0].dialogue, '{{char}}: "Hi."');
   }));
 
-test('applying persona and scenario versions, and creating each kind of item', () =>
+test('applying scenario versions, and creating each kind of item', () =>
   withLibrary((s) => {
-    applyCreate(s, { entity: 'persona', name: 'Alex', description: 'Salvager', fields: { background: 'v1 background' } });
-    const persona = s.conversations.listPersonas()[0];
-    applyNewVersion(s, { entity: 'persona', entityId: persona.id, entityName: 'Alex', field: 'background', before: 'v1 background', after: 'v2 background' });
-    assert.deepEqual(s.personaVersions.getVersionsByPersona(persona.id).map((v) => [v.content, v.isActive]), [['v1 background', false], ['v2 background', true]]);
-
     const ada = newCharacter(s, 'Ada');
     applyCreate(s, { entity: 'scenario', name: 'Night run', description: 'A cargo run', fields: { content: 'Fog.', greeting: '"Late."' }, ownerCharacterId: ada.id, ownerName: 'Ada' });
     const scenario = s.scenarios.getScenariosByCharacter(ada.id)[0];
@@ -311,9 +302,8 @@ test('applying persona and scenario versions, and creating each kind of item', (
 
 test('a failing proposal leaves nothing behind and explains itself', () =>
   withLibrary((s) => {
-    applyCreate(s, { entity: 'persona', name: 'Alex', description: '', fields: {} });
-    assert.throws(() => applyCreate(s, { entity: 'persona', name: 'alex', description: '', fields: {} }), ProposalError);
-    assert.equal(s.conversations.listPersonas().length, 1);
+    assert.throws(() => applyCreate(s, { entity: 'character', name: 'x'.repeat(500), description: '', fields: {} }));
+    assert.equal(s.characters.getAllCharacters().length, 0);
 
     assert.throws(
       () => applyCreate(s, { entity: 'scenario', name: 'Lost', description: '', fields: {}, ownerCharacterId: 'gone', ownerName: 'Gone' }),
@@ -475,7 +465,7 @@ test('stop and roll back removes the exchange, its proposals and its notes chang
   const model = await fakeOllama([
     toolCalls(
       { name: 'update_notes', arguments: { notes: 'the model rewrote these' } },
-      { name: 'propose_create', arguments: { entity: 'persona', name: 'Zed', background: 'Wrong direction.' } }
+      { name: 'propose_create', arguments: { entity: 'character', name: 'Zed', personality: 'Wrong direction.' } }
     ),
     null, // the next reply is still being written when the user stops
   ]);
@@ -489,7 +479,7 @@ test('stop and roll back removes the exchange, its proposals and its notes chang
       store.setNotes(conversation.id, 'notes before the turn');
 
       const events: AssistantStreamEvent[] = [];
-      manager.start(conversation.id, 'Make a persona', (event) => events.push(event));
+      manager.start(conversation.id, 'Make a character', (event) => events.push(event));
       // Wait until the model has proposed something and is mid-way through its next reply.
       for (let i = 0; i < 200 && !(store.listProposals(conversation.id).length === 1 && manager.isRunning(conversation.id)); i++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -499,14 +489,14 @@ test('stop and roll back removes the exchange, its proposals and its notes chang
 
       const result = await manager.rollbackLastTurn(conversation.id);
 
-      assert.equal(result.content, 'Make a persona', 'the text comes back for the box');
+      assert.equal(result.content, 'Make a character', 'the text comes back for the box');
       assert.deepEqual(store.getMessages(conversation.id).map((m) => m.content), ['an earlier question', 'an earlier answer']);
       assert.equal(store.listProposals(conversation.id).length, 0, 'no orphaned proposal is left behind');
       assert.equal(store.getConversation(conversation.id)!.notes, 'notes before the turn');
       assert.equal(store.getConversation(conversation.id)!.title, 'Earlier chat', 'an earlier title is kept');
       assert.equal(manager.isRunning(conversation.id), false);
       assert.deepEqual(events.filter((e) => ['done', 'error', 'cancelled'].includes(e.type)).map((e) => e.type), ['cancelled']);
-      assert.equal(s.conversations.listPersonas().length, 0, 'nothing reached the library');
+      assert.equal(s.characters.getAllCharacters().length, 0, 'nothing reached the library');
     });
   } finally {
     model.close();
@@ -534,7 +524,7 @@ test('rolling back the only exchange leaves the conversation untitled again', as
 
 test('a rollback is refused, and changes nothing, once a proposal from that exchange was applied', async () => {
   const model = await fakeOllama([
-    toolCalls({ name: 'propose_create', arguments: { entity: 'persona', name: 'Zed', background: 'Keeper.' } }),
+    toolCalls({ name: 'propose_create', arguments: { entity: 'character', name: 'Zed', personality: 'Keeper.' } }),
     { message: { role: 'assistant', content: 'Proposed Zed.' }, done: true },
   ]);
   try {
@@ -553,7 +543,7 @@ test('a rollback is refused, and changes nothing, once a proposal from that exch
       await assert.rejects(manager.rollbackLastTurn(conversation.id), /already applied/);
       assert.equal(store.getMessages(conversation.id).length, before, 'nothing was deleted');
       assert.equal(store.listProposals(conversation.id).length, 1);
-      assert.equal(s.conversations.listPersonas().length, 1, 'the applied persona is untouched');
+      assert.equal(s.characters.getAllCharacters().length, 1, 'the applied character is untouched');
     });
   } finally {
     model.close();

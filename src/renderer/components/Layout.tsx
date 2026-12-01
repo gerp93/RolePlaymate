@@ -24,7 +24,6 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { to: '/characters', label: 'Characters', end: true },
       { to: '/groups', label: 'Groups' },
-      { to: '/personas', label: 'Personas' },
       { to: '/world-books', label: 'World Books' },
       { to: '/assistant', label: 'Assistant' },
     ],

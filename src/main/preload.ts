@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getIssues: () => ipcRenderer.invoke('characters:getIssues'),
     getTokenEstimate: (id: string) => ipcRenderer.invoke('characters:getTokenEstimate', id),
     getAllTokenEstimates: () => ipcRenderer.invoke('characters:getAllTokenEstimates'),
+    getLevel: (id: string) => ipcRenderer.invoke('characters:getLevel', id),
+    getLevels: () => ipcRenderer.invoke('characters:getLevels'),
   },
 
   fields: {
@@ -39,14 +41,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     add: (characterId: string) => ipcRenderer.invoke('characterImages:add', characterId),
     remove: (id: string) => ipcRenderer.invoke('characterImages:remove', id),
     setCover: (id: string) => ipcRenderer.invoke('characterImages:setCover', id),
-  },
-
-  personaImages: {
-    getByPersona: (personaId: string) => ipcRenderer.invoke('personaImages:getByPersona', personaId),
-    getAllGroupedByPersona: () => ipcRenderer.invoke('personaImages:getAllGroupedByPersona'),
-    add: (personaId: string) => ipcRenderer.invoke('personaImages:add', personaId),
-    remove: (id: string) => ipcRenderer.invoke('personaImages:remove', id),
-    setCover: (id: string) => ipcRenderer.invoke('personaImages:setCover', id),
   },
 
   imageCrops: {
@@ -297,19 +291,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     clone: (id: string) => ipcRenderer.invoke('lorebooks:clone', id),
     getPersonalBook: (characterId: string) =>
       ipcRenderer.invoke('lorebooks:getPersonalBook', characterId),
-    getPersonalBookForPersona: (personaId: string) =>
-      ipcRenderer.invoke('lorebooks:getPersonalBookForPersona', personaId),
     getForCharacter: (characterId: string) =>
       ipcRenderer.invoke('lorebooks:getForCharacter', characterId),
     attach: (characterId: string, lorebookId: string) =>
       ipcRenderer.invoke('lorebooks:attach', characterId, lorebookId),
     detach: (characterId: string, lorebookId: string) =>
       ipcRenderer.invoke('lorebooks:detach', characterId, lorebookId),
-    getForPersona: (personaId: string) => ipcRenderer.invoke('lorebooks:getForPersona', personaId),
-    attachToPersona: (personaId: string, lorebookId: string) =>
-      ipcRenderer.invoke('lorebooks:attachToPersona', personaId, lorebookId),
-    detachFromPersona: (personaId: string, lorebookId: string) =>
-      ipcRenderer.invoke('lorebooks:detachFromPersona', personaId, lorebookId),
   },
 
   loreEntries: {
@@ -342,8 +329,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     branch: (sourceId: string, upToMessageId?: string) =>
       ipcRenderer.invoke('conversations:branch', sourceId, upToMessageId),
     rename: (id: string, title: string) => ipcRenderer.invoke('conversations:rename', id, title),
-    setPersona: (id: string, userPersonaId: string | null) =>
-      ipcRenderer.invoke('conversations:setPersona', id, userPersonaId),
+    setUserCharacter: (id: string, userCharacterId: string | null) =>
+      ipcRenderer.invoke('conversations:setUserCharacter', id, userCharacterId),
     setScenario: (id: string, scenarioId: string | null) =>
       ipcRenderer.invoke('conversations:setScenario', id, scenarioId),
     setKeepForever: (id: string, keepForever: boolean) =>
@@ -397,26 +384,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     resetAll: (model: string) => ipcRenderer.invoke('modelTuning:resetAll', model),
     setEnabled: (model: string, enabled: boolean) => ipcRenderer.invoke('modelTuning:setEnabled', model, enabled),
     getAverageResponseTimes: () => ipcRenderer.invoke('modelTuning:getAverageResponseTimes'),
-  },
-
-  personas: {
-    getAll: () => ipcRenderer.invoke('personas:getAll'),
-    create: (input: unknown) => ipcRenderer.invoke('personas:create', input),
-    update: (id: string, input: unknown) => ipcRenderer.invoke('personas:update', id, input),
-    setHidden: (id: string, hidden: boolean) => ipcRenderer.invoke('personas:setHidden', id, hidden),
-    delete: (id: string) => ipcRenderer.invoke('personas:delete', id),
-    clone: (id: string) => ipcRenderer.invoke('personas:clone', id),
-    getTokenEstimate: (id: string) => ipcRenderer.invoke('personas:getTokenEstimate', id),
-    getAllTokenEstimates: () => ipcRenderer.invoke('personas:getAllTokenEstimates'),
-  },
-
-  personaFieldVersions: {
-    getByPersona: (personaId: string) => ipcRenderer.invoke('personaFieldVersions:getByPersona', personaId),
-    getById: (id: string) => ipcRenderer.invoke('personaFieldVersions:getById', id),
-    duplicate: (versionId: string) => ipcRenderer.invoke('personaFieldVersions:duplicate', versionId),
-    updateContent: (id: string, content: string) =>
-      ipcRenderer.invoke('personaFieldVersions:updateContent', id, content),
-    delete: (id: string) => ipcRenderer.invoke('personaFieldVersions:delete', id),
   },
 
   assistant: {

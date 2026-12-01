@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Character } from '../../shared/types/character';
 import { Conversation, ConversationListItem, ImageMode } from '../../shared/types/conversation';
-import { UserPersona } from '../../shared/types/userPersona';
 import { CharacterImage } from '../../shared/types/characterImage';
-import { PersonaImage } from '../../shared/types/personaImage';
 import { Scenario, ScenarioImage } from '../../shared/types/scenario';
 import { GroupWithMembers } from '../../shared/types/group';
 import { useChatSession } from '../hooks/useChatSession';
@@ -148,7 +146,9 @@ export default function Chat() {
   const presetCharacterIdRef = useRef((location.state as { presetCharacterId?: string } | null)?.presetCharacterId ?? null);
 
   const [characters, setCharacters] = useState<Character[]>([]);
-  const [personas, setPersonas] = useState<UserPersona[]>([]);
+  // The character the user plays is a character like any other (personas were merged into characters),
+  // so the "You play" list is the same library; `personaId` below still names that role.
+  const personas = characters;
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [modelState, setModelState] = useState<ModelState>({ status: 'loading' });
   // Models unchecked from "In Chat" on the Model Tuning page -- excluded from the dropdown
@@ -198,7 +198,7 @@ export default function Chat() {
   const [scenarioId, setScenarioId] = useState('');
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [characterImages, setCharacterImages] = useState<CharacterImage[]>([]);
-  const [personaImages, setPersonaImages] = useState<PersonaImage[]>([]);
+  const [personaImages, setPersonaImages] = useState<CharacterImage[]>([]);
   const [scenarioImages, setScenarioImages] = useState<ScenarioImage[]>([]);
   // World Book names for the start screen's "which lore is this character/persona tapped
   // into" hint -- only the selected one is ever fetched, not the whole library (see
@@ -212,13 +212,12 @@ export default function Chat() {
     [...characterImages, ...scenarioImages, ...personaImages].map((image) => image.id)
   );
   const [startCharacterCovers, setStartCharacterCovers] = useState<Record<string, CharacterImage[]>>({});
-  const [startPersonaCovers, setStartPersonaCovers] = useState<Record<string, PersonaImage[]>>({});
-  const [startScenarioCoverUrls, setStartScenarioCoverUrls] = useState<Record<string, string | null>>({});
+    const [startScenarioCoverUrls, setStartScenarioCoverUrls] = useState<Record<string, string | null>>({});
   const [characterImageMode, setCharacterImageMode] = useState<ImageMode>('carousel');
   const [characterImageId, setCharacterImageId] = useState<string | null>(null);
   const [scenarioImageId, setScenarioImageId] = useState<string | null>(null);
-  const [personaImageMode, setPersonaImageMode] = useState<ImageMode>('carousel');
-  const [personaImageId, setPersonaImageId] = useState<string | null>(null);
+  const [userImageMode, setPersonaImageMode] = useState<ImageMode>('carousel');
+  const [userImageId, setPersonaImageId] = useState<string | null>(null);
   const [carouselTick, setCarouselTick] = useState(0);
   const [fontSize, setFontSize] = useState<ChatFontSize>(() => getStoredChatFontSize());
   const [showPortraits, setShowPortraits] = useState(() => getStoredBoolean(SHOW_PORTRAITS_KEY));
@@ -520,13 +519,11 @@ export default function Chat() {
   useEffect(() => {
     void (async () => {
       await window.electronAPI.conversations.purgeDrafts(conversationId ?? undefined);
-      const [chars, people, groupList] = await Promise.all([
+      const [chars, groupList] = await Promise.all([
         window.electronAPI.characters.getAll(),
-        window.electronAPI.personas.getAll(),
         window.electronAPI.groups.getAll(),
       ]);
       setCharacters(chars);
-      setPersonas(people);
       setGroups(groupList);
       await refreshConversations();
       await checkOllamaConnection();
@@ -558,14 +555,14 @@ export default function Chat() {
       }
       if (conversation.characterId) setCharacterId(conversation.characterId);
       setGroupId(conversation.groupId ?? '');
-      setPersonaId(conversation.userPersonaId ?? '');
+      setPersonaId(conversation.userCharacterId ?? '');
       setScenarioId(conversation.scenarioId ?? '');
       setModel((current) => conversation.model || current);
       setCharacterImageMode(conversation.characterImageMode);
       setCharacterImageId(conversation.characterImageId);
       setScenarioImageId(conversation.scenarioImageId);
-      setPersonaImageMode(conversation.personaImageMode);
-      setPersonaImageId(conversation.personaImageId);
+      setPersonaImageMode(conversation.userImageMode);
+      setPersonaImageId(conversation.userImageId);
       setKeepForever(conversation.keepForever);
       setSceneNote(conversation.sceneNote ?? '');
       setMoods(conversation.moods ?? {});
@@ -613,7 +610,7 @@ export default function Chat() {
       setPersonaImages([]);
       return;
     }
-    void window.electronAPI.personaImages.getByPersona(personaId).then(setPersonaImages);
+    void window.electronAPI.characterImages.getByCharacter(personaId).then(setPersonaImages);
   }, [personaId]);
 
   useEffect(() => {
@@ -632,7 +629,7 @@ export default function Chat() {
       return;
     }
     void window.electronAPI.lorebooks
-      .getForPersona(personaId)
+      .getForCharacter(personaId)
       .then((books) => setPersonaWorldBooks(books.world.map((b) => b.name)));
   }, [personaId]);
 
@@ -666,14 +663,8 @@ export default function Chat() {
   // elsewhere only cover the currently picked character/persona/scenario.
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([
-      window.electronAPI.characterImages.getAllGroupedByCharacter(),
-      window.electronAPI.personaImages.getAllGroupedByPersona(),
-    ]).then(([characterCovers, personaCovers]) => {
-      if (!cancelled) {
-        setStartCharacterCovers(characterCovers);
-        setStartPersonaCovers(personaCovers);
-      }
+    void window.electronAPI.characterImages.getAllGroupedByCharacter().then((characterCovers) => {
+      if (!cancelled) setStartCharacterCovers(characterCovers);
     });
     return () => {
       cancelled = true;
@@ -725,9 +716,10 @@ export default function Chat() {
       group
         ? group.members
             .map((m) => characters.find((c) => c.id === m.characterId))
-            .filter((c): c is Character => !!c)
+            // The character the user plays never speaks for the AI, even if the group was edited to include them.
+            .filter((c): c is Character => !!c && c.id !== personaId)
         : [],
-    [group, characters]
+    [group, characters, personaId]
   );
   const characterVoice = character?.ttsVoice ?? null;
   const personaVoice = persona?.ttsVoice ?? null;
@@ -772,12 +764,12 @@ export default function Chat() {
   const rosterKey = group ? group.members.map((m) => m.characterId).join(',') : '';
   useEffect(() => {
     if (!conversationId || !group) return;
-    const roster = group.members.map((m) => m.characterId);
+    const roster = group.members.map((m) => m.characterId).filter((id) => id !== personaId);
     if (roster.length === 0) return;
     const next = nextGroupSpeaker(roster, lastGroupReply?.speakerCharacterId, lockedSpeakerIdRef.current);
     if (next) setCharacterId(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, group?.id, rosterKey, lastGroupReply?.id]);
+  }, [conversationId, group?.id, rosterKey, lastGroupReply?.id, personaId]);
   // Locking (or the saved lock loading in) hands the locked member the turn at once. Unlocking changes nothing
   // now: the current pick still answers next, and rotation resumes when that reply lands (the effect above).
   useEffect(() => {
@@ -829,8 +821,18 @@ export default function Chat() {
   // Quick characters are guest speakers only (the "Respond as" picker uses `characters`, not this):
   // a chat can't be started with one. One already selected stays listed so an old conversation
   // owned by one still shows its character.
-  const chatOwnerCharacters = visibleCharacters.filter((c) => !c.isQuick || c.id === characterId);
-  const visiblePersonas = personas.filter((p) => hiddenUnlocked || !p.isHidden);
+  // The character the user plays is never also on the AI's side, so each picker leaves out the other's pick.
+  const chatOwnerCharacters = visibleCharacters.filter(
+    (c) => (!c.isQuick || c.id === characterId) && (c.id !== personaId || c.id === characterId)
+  );
+  // "You play" lists every visible character, quick ones included (a name and a line of description is
+  // all a played character needs), minus whoever the AI plays: the picked character, or a group's roster.
+  // Guests who have already replied in this chat ("Respond as") are on the AI's side too.
+  const aiSideIds = new Set(group ? group.members.map((m) => m.characterId) : characterId ? [characterId] : []);
+  for (const message of session.messages) {
+    if (message.role === 'assistant' && message.speakerCharacterId) aiSideIds.add(message.speakerCharacterId);
+  }
+  const visiblePersonas = visibleCharacters.filter((p) => !aiSideIds.has(p.id) || p.id === personaId);
   // Already scoped to the selected character (loaded per characterId, see the effect above).
   const visibleScenarios = scenarios.filter((s) => hiddenUnlocked || !s.isHidden);
   const selectedScenario = scenarios.find((s) => s.id === scenarioId) ?? null;
@@ -838,13 +840,18 @@ export default function Chat() {
   // generate for (see assertHiddenContentAccessible). Groups under two characters can't chat.
   const isGroupHidden = (g: GroupWithMembers) =>
     g.isHidden || g.members.some((m) => characters.find((ch) => ch.id === m.characterId)?.isHidden);
-  const visibleGroups = groups.filter((g) => g.members.length >= 2 && (hiddenUnlocked || !isGroupHidden(g)));
+  const visibleGroups = groups.filter(
+    (g) =>
+      g.members.length >= 2 &&
+      (hiddenUnlocked || !isGroupHidden(g)) &&
+      (g.id === groupId || !personaId || !g.members.some((m) => m.characterId === personaId))
+  );
   const groupIsHidden = Boolean(group && isGroupHidden(group));
   const isConversationHidden = (c: Conversation) =>
     Boolean(
       (c.characterId && characters.find((ch) => ch.id === c.characterId)?.isHidden) ||
         (c.groupId && groups.some((g) => g.id === c.groupId && isGroupHidden(g))) ||
-        (c.userPersonaId && personas.find((p) => p.id === c.userPersonaId)?.isHidden)
+        (c.userCharacterId && personas.find((p) => p.id === c.userCharacterId)?.isHidden)
     );
   const visibleConversations = conversations.filter(
     (c) => (hiddenUnlocked || !isConversationHidden(c)) && isCommittedSidebarConversation(c)
@@ -859,7 +866,7 @@ export default function Chat() {
     const charName = c.groupId
       ? `${c.groupName ?? 'Group'} (group)`
       : (characters.find((ch) => ch.id === c.characterId)?.name ?? 'Assistant');
-    const personaName = c.userPersonaId ? personas.find((p) => p.id === c.userPersonaId)?.name : null;
+    const personaName = c.userCharacterId ? personas.find((p) => p.id === c.userCharacterId)?.name : null;
     return personaName ? `${charName} · ${personaName}` : charName;
   };
 
@@ -882,7 +889,7 @@ export default function Chat() {
       characterId: groupId ? undefined : characterId,
       groupId: groupId || undefined,
       model,
-      userPersonaId: personaId,
+      userCharacterId: personaId,
       scenarioId: scenarioId || undefined,
     });
     navigate(`/chat/${conversation.id}`);
@@ -973,8 +980,12 @@ export default function Chat() {
   // Everyone but the conversation's own character, as the "Respond as" picker offers them --
   // hidden ones only while the privacy screen is unlocked, same as the other pickers.
   const guestCharacters = useMemo(
-    () => characters.filter((c) => c.id !== characterId && (hiddenUnlocked || !c.isHidden)),
-    [characters, characterId, hiddenUnlocked]
+    () =>
+      characters.filter(
+        // Never the character the user plays: that one only ever speaks on the user's side.
+        (c) => c.id !== characterId && c.id !== personaId && (hiddenUnlocked || !c.isHidden)
+      ),
+    [characters, characterId, personaId, hiddenUnlocked]
   );
 
   // The "Respond as" row: guests who already have a line in this chat (always shown), then the ones
@@ -1164,8 +1175,8 @@ export default function Chat() {
       setPersonaImageId(id);
       if (conversationId) {
         await window.electronAPI.conversations.setImageMode(conversationId, {
-          personaImageMode: mode,
-          personaImageId: id,
+          userImageMode: mode,
+          userImageId: id,
         });
       }
     },
@@ -1184,8 +1195,9 @@ export default function Chat() {
       const oldName = persona?.name ?? null;
       const newPersona = newPersonaId ? personas.find((p) => p.id === newPersonaId) ?? null : null;
 
-      await window.electronAPI.conversations.setPersona(conversationId, newPersonaId || null);
+      await window.electronAPI.conversations.setUserCharacter(conversationId, newPersonaId || null);
       setPersonaId(newPersonaId);
+      if (newPersonaId && respondAsId === newPersonaId) setRespondAsId('');
       setPersonaImageMode('carousel');
       setPersonaImageId(null);
 
@@ -1201,7 +1213,7 @@ export default function Chat() {
         setDirectionsOpen(true);
       }
     },
-    [conversationId, personaId, persona, personas]
+    [conversationId, personaId, persona, personas, respondAsId]
   );
 
   // A conversation involving a hidden character/persona must disappear the instant the app
@@ -1273,7 +1285,7 @@ export default function Chat() {
     characterImageId ?? scenarioImageId,
     carouselTick
   );
-  const personaPortrait = resolveMarginImage(personaImages, personaImageMode, personaImageId, carouselTick);
+  const personaPortrait = resolveMarginImage(personaImages, userImageMode, userImageId, carouselTick);
 
   // Same threshold the old two-row layout used to decide whether the transcript column caps
   // at 900px (leaving room for the two portrait margins) or just fills the available width.
@@ -1312,13 +1324,8 @@ export default function Chat() {
     return urls;
   }, [startCharacterCovers]);
 
-  const startPersonaCoverUrls = useMemo(() => {
-    const urls: Record<string, string | null> = {};
-    for (const [id, images] of Object.entries(startPersonaCovers)) {
-      urls[id] = startScreenPortraitUrl(images);
-    }
-    return urls;
-  }, [startPersonaCovers]);
+  // Played characters are characters, so their covers are the same map.
+  const startPersonaCoverUrls = startCharacterCoverUrls;
 
   // Same rich, portrait-and-subtext options the start screen uses (see chatPickerOptions) --
   // the mid-conversation persona switcher and model picker below reuse StartScreenPicker
@@ -1853,13 +1860,13 @@ export default function Chat() {
                 </div>
               ) : (
                 <div className="chat-settings-persona-picker">
-                  <span className="chat-settings-picker-label">Persona</span>
+                  <span className="chat-settings-picker-label">You play</span>
                   <StartScreenPicker
                     value={personaId}
                     onChange={setPersonaId}
                     options={personaPickerOptions}
                     placeholder="Select…"
-                    ariaLabel="Persona"
+                    ariaLabel="You play"
                   />
                 </div>
               )}
@@ -1871,17 +1878,17 @@ export default function Chat() {
                   src={toImageUrl(personaMarginPortrait.path)}
                   alt={persona?.name ?? ''}
                   imageId={personaMarginPortrait.id}
-                  imageOwner="persona"
+                  imageOwner="character"
                   location="chatMargin"
                   crop={portraitCrops[personaMarginPortrait.id]?.chatMargin}
                   onCropSaved={refreshPortraitCrops}
                 />
                 {conversationId && personaImages.length > 0 && (
                   <ImagePickerSelect
-                    label="Persona image"
+                    label="Your character's image"
                     images={personaImages}
-                    mode={personaImageMode}
-                    staticId={personaImageId}
+                    mode={userImageMode}
+                    staticId={userImageId}
                     onChange={(value) => void handlePersonaImageChange(value)}
                     overlay
                   />

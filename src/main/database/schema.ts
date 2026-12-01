@@ -338,6 +338,10 @@ export function initDatabase(dbPath?: string, password?: string): DatabaseSync {
   ensureColumn(db, 'conversations', 'character_image_id', 'TEXT REFERENCES character_images(id) ON DELETE SET NULL');
   ensureColumn(db, 'conversations', 'persona_image_mode', `TEXT NOT NULL DEFAULT 'carousel'`);
   ensureColumn(db, 'conversations', 'persona_image_id', 'TEXT REFERENCES persona_images(id) ON DELETE SET NULL');
+  // Personas became ordinary characters (characterMerge.ts): who the user plays in a chat, and the
+  // pinned portrait of them. user_persona_id / persona_image_id above stay in the file, unused.
+  ensureColumn(db, 'conversations', 'user_character_id', 'TEXT REFERENCES characters(id) ON DELETE SET NULL');
+  ensureColumn(db, 'conversations', 'user_image_id', 'TEXT REFERENCES character_images(id) ON DELETE SET NULL');
   ensureColumn(db, 'conversations', 'scenario_id', 'TEXT REFERENCES scenarios(id) ON DELETE SET NULL');
   ensureColumn(db, 'conversations', 'scenario_image_id', 'TEXT REFERENCES scenario_images(id) ON DELETE SET NULL');
   ensureColumn(db, 'conversations', 'keep_forever', 'INTEGER NOT NULL DEFAULT 0');
@@ -369,6 +373,8 @@ export function initDatabase(dbPath?: string, password?: string): DatabaseSync {
   // variants x messages -- minutes of a frozen main process on a library with a few thousand messages.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_selected_variant ON messages(selected_variant_id)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_memories_message ON conversation_memories(message_id)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_conversations_user_character ON conversations(user_character_id)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_conversations_user_image ON conversations(user_image_id)`);
   // The non-static mode was originally called 'random' (reroll per message); it's since become
   // 'carousel' (auto-cycle every 10s in the margin portraits). ensureColumn only sets the
   // DEFAULT for brand-new databases, so existing rows written under the old default need a
@@ -385,6 +391,7 @@ export function initDatabase(dbPath?: string, password?: string): DatabaseSync {
   migrateCharacterGreetingFieldToScenarios(db);
   seedDefaultPin(db);
   seedPromptFields(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 
   console.log('Database initialized at:', dbPath);
 

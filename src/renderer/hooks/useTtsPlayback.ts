@@ -494,7 +494,7 @@ export function useTtsPlayback() {
     if (clips.length === 0) {
       if (job.reportErrors) {
         if (!job.voices.speakerVoice && !job.voices.narratorVoice) {
-          setError('No spoken voice is set. Pick one on the character, persona, or in Settings.');
+          setError('No spoken voice is set. Pick one on the character, the character you play, or in Settings.');
         } else {
           setError('Nothing to speak in that message.');
         }
@@ -621,7 +621,7 @@ export function useTtsPlayback() {
         if (clips.length === 0) {
           if (opts?.reportErrors) {
             if (!voices.speakerVoice && !voices.narratorVoice) {
-              setError('No spoken voice is set. Pick one on the character, persona, or in Settings.');
+              setError('No spoken voice is set. Pick one on the character, the character you play, or in Settings.');
             } else {
               setError('Nothing to speak in that message.');
             }

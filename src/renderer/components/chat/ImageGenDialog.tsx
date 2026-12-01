@@ -183,10 +183,10 @@ export default function ImageGenDialog({
                 type="button"
                 className="btn btn-primary"
                 disabled={!personaId || saving !== null || saved.has('persona')}
-                title={personaId ? undefined : 'No persona is selected for this chat'}
+                title={personaId ? undefined : 'You are not playing a character in this chat'}
                 onClick={() => void save('persona')}
               >
-                {saved.has('persona') ? `Saved to ${personaName} ✓` : `Save to ${personaName || 'persona'}`}
+                {saved.has('persona') ? `Saved to ${personaName} ✓` : `Save to ${personaName || 'your character'}`}
               </button>
               <button type="button" className="btn" onClick={() => setStage('editing')}>
                 Edit prompt

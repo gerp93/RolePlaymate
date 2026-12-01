@@ -1,7 +1,7 @@
 /**
  * Applies an approved assistant proposal to the library -- the only place the assistant's work ever
  * writes. Each change goes through the same service methods the editors use, so it is subject to the
- * same rules (active tracks the latest version, field limits, unique persona names) and a "new
+ * same rules (active tracks the latest version, field limits) and a "new
  * version" never destroys the text it replaces.
  *
  * Everything runs inside one transaction, so a proposal that fails halfway leaves nothing behind.
@@ -10,7 +10,6 @@ import { transaction } from '../database/schema';
 import {
   guardCharacterCreate,
   guardGreeting,
-  guardPersonaCreate,
   guardProseContent,
   guardScenarioContent,
   guardScenarioCreate,
@@ -34,7 +33,7 @@ export function applyNewVersion(s: LibraryServices, p: NewVersionPayload): strin
       const character = s.characters.getCharacterById(p.entityId);
       if (!character) throw new ProposalError(`The character "${p.entityName}" no longer exists.`);
       assertVisible(s, character.isHidden, `"${character.name}"`);
-      guardProseContent(p.after, p.field === 'dialogue' ? 'Example dialogue' : 'Personality');
+      guardProseContent(p.after, p.field === 'dialogue' ? 'Example dialogue' : 'Personality & background');
       const type = p.field as FieldType;
       let field = s.fields.getFieldsByCharacter(character.id).find((f) => f.fieldType === type);
       if (!field) field = s.fields.createField(character.id, type);
@@ -47,22 +46,6 @@ export function applyNewVersion(s: LibraryServices, p: NewVersionPayload): strin
         s.fieldVersions.updateVersionContent(created.id, p.after);
       }
       return `Saved a new ${p.field} version for ${character.name}.`;
-    }
-
-    if (p.entity === 'persona') {
-      const persona = s.conversations.getPersona(p.entityId);
-      if (!persona) throw new ProposalError(`The persona "${p.entityName}" no longer exists.`);
-      assertVisible(s, persona.isHidden, `"${persona.name}"`);
-      guardProseContent(p.after, 'Background');
-      const versions = s.personaVersions.getVersionsByPersona(persona.id);
-      if (versions.length === 0) {
-        s.personaVersions.createVersion(persona.id, p.after);
-      } else {
-        const latest = versions.reduce((a, b) => (b.versionNumber > a.versionNumber ? b : a));
-        const created = s.personaVersions.duplicateVersion(latest.id);
-        s.personaVersions.updateVersionContent(created.id, p.after);
-      }
-      return `Saved a new background version for ${persona.name}.`;
     }
 
     const scenario = s.scenarios.getScenario(p.entityId);
@@ -89,23 +72,10 @@ export function applyCreate(s: LibraryServices, p: CreatePayload): string {
       for (const type of FIELD_TYPES) {
         const field = s.fields.createField(character.id, type);
         const content = (p.fields[type] ?? '').trim();
-        guardProseContent(content, type === 'dialogue' ? 'Example dialogue' : 'Personality');
+        guardProseContent(content, type === 'dialogue' ? 'Example dialogue' : 'Personality & background');
         s.fieldVersions.createVersion({ fieldId: field.id, content });
       }
       return `Created the character ${character.name}.`;
-    }
-
-    if (p.entity === 'persona') {
-      guardPersonaCreate({ name: p.name, description: p.description, background: p.fields.background });
-      if (s.conversations.listPersonas().some((x) => x.name.toLowerCase() === p.name.toLowerCase())) {
-        throw new ProposalError(`A persona named "${p.name}" already exists.`);
-      }
-      const persona = s.conversations.createPersona({
-        name: p.name,
-        description: p.description || undefined,
-        background: p.fields.background ?? '',
-      });
-      return `Created the persona ${persona.name}.`;
     }
 
     const input = { characterId: p.ownerCharacterId, groupId: p.ownerGroupId, name: p.name, description: p.description || undefined };

@@ -203,8 +203,8 @@ function listEnrichedCandidates(): RetentionCandidate[] {
     if (candidate.characterId) {
       for (const id of lore.byCharacterId[candidate.characterId] ?? []) lorebookIds.add(id);
     }
-    if (candidate.userPersonaId) {
-      for (const id of lore.byPersonaId[candidate.userPersonaId] ?? []) lorebookIds.add(id);
+    if (candidate.userCharacterId) {
+      for (const id of lore.byCharacterId[candidate.userCharacterId] ?? []) lorebookIds.add(id);
     }
     return { ...candidate, lorebookIds: [...lorebookIds] };
   });

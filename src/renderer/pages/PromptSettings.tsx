@@ -22,8 +22,8 @@ const FIELD_META: Record<TemplateField, { label: string; when: string }> = {
  * text happens to use all of them -- see promptBuilder.ts's wrappedSection. */
 const PLACEHOLDER_LEGEND: { token: string; meaning: string }[] = [
   { token: '{char}', meaning: "The character's name." },
-  { token: '{persona}', meaning: 'The persona\'s name ("User" when none is selected).' },
-  { token: '{persona_background}', meaning: "The persona's background text (empty when none/not selected)." },
+  { token: '{persona}', meaning: 'The name of the character you play ("User" when none is selected).' },
+  { token: '{persona_background}', meaning: "The Personality & background of the character you play (empty when none is selected)." },
   { token: '{directions}', meaning: "This turn's scene directions (empty unless the composer's Directions field was used)." },
   { token: '{memories}', meaning: 'Retrieved memories, pre-rendered as a "- " bulleted list (empty unless any fired).' },
   { token: '{lore}', meaning: "This section's own matched lore entries, pre-rendered (empty for sections with no associated lore)." },
@@ -239,7 +239,7 @@ function PromptSettingsPage() {
                   checked={stopPhrases.usePersonaNameAsStop}
                   onChange={(e) => void toggleStopSetting('usePersonaNameAsStop', e.target.checked)}
                 />{' '}
-                Also stop on the persona's name (catches the model writing the persona's next line)
+                Also stop on your character's name (catches the model writing your next line)
               </label>
             </div>
           </div>

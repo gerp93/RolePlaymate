@@ -14,4 +14,6 @@ export interface ImageGenResult {
   prompt: string;
 }
 
+/** Which gallery a generated picture is kept in: the AI's character, or the character the user
+ * plays ('persona'). Both are ordinary character galleries. */
 export type ImageGenSaveTarget = 'character' | 'persona';
