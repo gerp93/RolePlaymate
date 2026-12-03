@@ -11,7 +11,7 @@ roleplay characters are made of individually editable, versionable fields
 There is one kind of character: in a chat the AI plays one (or a group) and the user may play
 another (see "One character type"). The library
 half is a plain versioning tool, modeled on
-[TrackDraft](https://github.com/gerp93/TrackDraft)'s song/part/version split
+[TrackDraft](https://github.com/kvgenius/TrackDraft)'s song/part/version split
 applied to character cards instead of lyrics. Roleplay chat is being added on
 top of it (see "Chat" below); it talks to a **local** Ollama server, so the app
 still ships no model and makes no network calls of its own, and the library
@@ -156,14 +156,14 @@ and the character page (refreshed when a field loses focus). The thresholds are 
 constants, not the callers.
 
 `src/renderer/themes.css` is vendored from
-[VisualAssault](https://github.com/gerp93/VisualAssault)
+[VisualAssault](https://github.com/kvgenius/VisualAssault)
 `packages/css/themes.css` at a pinned tag — re-run
 `scripts/update-visual-assault-css.sh <tag>` to bump it, never hand-edit.
 
 ## Chat (in progress)
 
 Roleplay chat is being ported from
-[gerp93/KVGenius](https://github.com/gerp93/KVGenius)'s refactor branch, where
+[kvgenius/KVGenius](https://github.com/kvgenius/KVGenius)'s refactor branch, where
 it was reduced to a thin HTTP client against a local **Ollama** server. Image
 generation stays in KVGenius -- different models, different server.
 
@@ -980,7 +980,7 @@ KVG_Standards' `db-location-versioning.md` ("Data folder layout").
 
 Both `.github/workflows/auto-release.yml` (fires on every push to `main`)
 and `cut-release.yml` (manual, explicit version) call
-[`gerp93/KVG_Standards`](https://github.com/gerp93/KVG_Standards)'s
+[`kvgenius/KVG_Standards`](https://github.com/kvgenius/KVG_Standards)'s
 `release-electron.yml` reusable workflow, currently pinned `@main` (interim
 exception — KVG_Standards has no tagged releases yet). To force a release
 with no other code change, add a dated entry to `VERSION_BUMP.md` instead
@@ -996,7 +996,7 @@ checklist, which treats a placeholder mark as worse than none.
 
 ## Standards
 
-This repo follows [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards)
+This repo follows [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards)
 for theming, release/CI, self-update (via `electron-updater`, the
 sanctioned Electron pattern), licensing, database location, release notes,
 `VERSION_BUMP.md`, and `TODO.md` conventions. See that repo's `README.md`

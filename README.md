@@ -3,7 +3,7 @@
 RolePlaymate is an Electron desktop app: a character-writing notepad where
 AI chatbot characters are made of individually editable, versionable fields
 (personality, scenario, opening greeting), plus a portrait image. Modeled on
-[TrackDraft](https://github.com/gerp93/TrackDraft)'s song/part/version split
+[TrackDraft](https://github.com/kvgenius/TrackDraft)'s song/part/version split
 applied to character cards instead of lyrics -- each field has its own
 history, its own "active ★" version, and a word-level compare view, and any
 version can be saved forward again without losing the ones before it. No AI
@@ -22,7 +22,7 @@ npm run package      # electron-builder, produces installers in release/
 
 ## Standards
 
-This repo follows [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards)
+This repo follows [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards)
 for theming, release/CI, self-update, licensing, database location, release
 notes, `VERSION_BUMP.md`, logo/branding, and `TODO.md` conventions. See that
 repo's `README.md` and `REPO_SCOPE.md` for the current standards and this
